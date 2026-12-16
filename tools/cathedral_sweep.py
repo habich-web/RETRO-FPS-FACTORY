@@ -27,6 +27,40 @@ def changed(a, b):
     return sum(abs(x-y) >= 8 for x, y in zip(a, b))/len(a)
 
 
+def gallery(folder):
+    # Four headings per row, level above upward. Keep original BMPs for inspection.
+    import zlib
+    def chunk(tag, data):
+        return (struct.pack('>I', len(data)) + tag + data +
+                struct.pack('>I', zlib.crc32(tag+data)))
+    width, height = 480, 270
+    pixels = bytearray()
+    for pitch in (0, 32):
+        frames = [(folder/f'pitch{pitch}.csv-{i}-normal.bmp').read_bytes()
+                  for i in range(0, 32, 8)]
+        tiles = []
+        for data in frames:
+            offset = struct.unpack_from('<I', data, 10)[0]
+            w, h = struct.unpack_from('<ii', data, 18)
+            scale = min(width/w, height/h)
+            tw, th = max(1, round(w*scale)), max(1, round(h*scale))
+            tile = bytearray(width*height*3)
+            stride = (3*w+3) & ~3
+            columns = [3*(x*w//tw) for x in range(tw)]
+            for y in range(th):
+                row = offset+(h-1-y*h//th)*stride
+                start = 3*((y+(height-th)//2)*width+(width-tw)//2)
+                tile[start:start+3*tw] = b''.join(data[row+x:row+x+3][::-1] for x in columns)
+            tiles.append(tile)
+        for y in range(height):
+            pixels.append(0)
+            for tile in tiles:
+                pixels.extend(tile[3*y*width:3*(y+1)*width])
+    header = struct.pack('>2I5B', width*4, height*2, 8, 2, 0, 0, 0)
+    (folder/'cathedral.png').write_bytes(b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR', header)
+        +chunk(b'IDAT', zlib.compress(pixels))+chunk(b'IEND', b''))
+
+
 def main(exe, folder):
     folder.mkdir(parents=True, exist_ok=False)
     results = []
@@ -62,6 +96,7 @@ def main(exe, folder):
         results.append(dict(pitch=pitch, median_frame_ms=median, views=views))
         print(results[-1], flush=True)
     (folder/'summary.json').write_text(json.dumps(results, indent=2))
+    gallery(folder)
     if any(not v['identical'] or v['submissions'] > v['reference_submissions']
            or v['primitives'] != v['reference_primitives']
            for group in results for v in group['views']):

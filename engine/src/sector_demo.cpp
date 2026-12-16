@@ -3684,13 +3684,21 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
     // Unlike a lintel, these never span the opening. A per-endpoint floor
     // check avoids placing a stone where it would obstruct headroom.
     // Subdivide each bracket to track the same curved roof as the vault.
+    OrderedArchitectureBatch portalBatch;
+    bool basaltBound=false;
+    const auto bindPortalStone=[&](){
+     if(referenceDraw || !basaltBound){
+      glBindTexture(GL_TEXTURE_2D,art.basalt);
+      basaltBound=true;
+     }
+    };
     for(int side=0;side<2;++side){
      const double start=side==0?0.0:1.0;
      const double direction=side==0?1.0:-1.0;
      const double bracketSpan=std::min(.38,edgeLen*.12);
      if(bracketSpan<=.04)continue;
      const int bracketSteps=6;
-     glBindTexture(GL_TEXTURE_2D,art.basalt);
+     bindPortalStone();
      glColor3f(.47f,.45f,.43f);
      for(int k=0;k<bracketSteps;++k){
       const double d0=bracketSpan*double(k)/bracketSteps;
@@ -3719,12 +3727,12 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
       // support read as built masonry rather than one continuous slab.
       const float tone=(k==0?.53f:((k&1)?.39f:.46f));
       glColor3f(tone,tone*.96f,tone*.91f);
-      auditedBegin(GL_QUADS);
+     if(referenceDraw)auditedBegin(GL_QUADS);else portalBatch.begin(GL_QUADS);
       glTexCoord2d(sampleA*.6,(roofA-depthA)*.5);v(a,roofA-depthA);
       glTexCoord2d(sampleB*.6,(roofB-depthB)*.5);v(b,roofB-depthB);
       glTexCoord2d(sampleB*.6,roofB*.5);v(b,roofB);
       glTexCoord2d(sampleA*.6,roofA*.5);v(a,roofA);
-      auditedEnd();
+     if(referenceDraw)auditedEnd();
       ++adaptiveSeamPatches;
      }
     }
@@ -3747,7 +3755,7 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
      const double top=std::min(roofA,roofB)-.12;
      if(top-base<2.35)continue;
      const int courses=std::clamp(int(std::ceil((top-base)/.39)),6,24);
-     glBindTexture(GL_TEXTURE_2D,art.basalt);
+     bindPortalStone();
      for(int course=0;course<courses;++course){
       const double joint=.014;
       const double lo=base+(top-base)*double(course)/courses+joint*.5;
@@ -3755,12 +3763,12 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
       if(hi<=lo)continue;
       const float tone=((course+side)&1)?.43f:.52f;
       glColor3f(tone,tone*.96f,tone*.91f);
-      auditedBegin(GL_QUADS);
+     if(referenceDraw)auditedBegin(GL_QUADS);else portalBatch.begin(GL_QUADS);
       glTexCoord2d(0.0,lo*.5);v(jambA,lo);
       glTexCoord2d(.12,lo*.5);v(jambB,lo);
       glTexCoord2d(.12,hi*.5);v(jambB,hi);
       glTexCoord2d(0.0,hi*.5);v(jambA,hi);
-      auditedEnd();
+     if(referenceDraw)auditedEnd();
       ++adaptiveSeamPatches;
      }
     }
@@ -3772,6 +3780,14 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
    const double boundaryLength=std::sqrt(sector::len2(boundaryEdge));
    if(!std::isfinite(boundaryLength) || boundaryLength<=1e-6)continue;
    const int edgeSegments=std::clamp(static_cast<int>(std::ceil(std::min(boundaryLength,12.0)*8.0)),16,96);
+    OrderedArchitectureBatch portalBatch;
+    bool basaltBound=false;
+    const auto bindPortalStone=[&](){
+     if(referenceDraw || !basaltBound){
+      glBindTexture(GL_TEXTURE_2D,art.basalt);
+      basaltBound=true;
+     }
+    };
    for(int j=0;j<edgeSegments;++j){
     const auto a=boundary.a+boundaryEdge*(double(j)/edgeSegments);
     const auto b=boundary.a+boundaryEdge*(double(j+1)/edgeSegments);
@@ -3836,18 +3852,18 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
     // Maintain world-space UV continuity after clipping the edge.
     const double uv0=std::sqrt(sector::len2(skirtA-boundary.a))*.5;
     const double uv1=std::sqrt(sector::len2(skirtB-boundary.a))*.5;
-    glBindTexture(GL_TEXTURE_2D,art.basalt);
+     bindPortalStone();
     glColor3f(.48f,.49f,.52f);
-    auditedBegin(GL_QUADS);
+     if(referenceDraw)auditedBegin(GL_QUADS);else portalBatch.begin(GL_QUADS);
     glTexCoord2d(uv0,lowA*.5);v(skirtA,lowA);glTexCoord2d(uv1,lowB*.5);v(skirtB,lowB);
     glTexCoord2d(uv1,(topB+.025)*.5);v(skirtB,topB+.025);glTexCoord2d(uv0,(topA+.025)*.5);v(skirtA,topA+.025);
-    auditedEnd();
+     if(referenceDraw)auditedEnd();
     if(portal){
      glColor3f(.43f,.44f,.47f);
-     auditedBegin(GL_QUADS);
+     if(referenceDraw)auditedBegin(GL_QUADS);else portalBatch.begin(GL_QUADS);
      glTexCoord2d(uv0,(topA+.025)*.5);v(skirtA,topA+.025);glTexCoord2d(uv1,(topB+.025)*.5);v(skirtB,topB+.025);
      glTexCoord2d(uv1,lowB*.5);v(skirtB,lowB);glTexCoord2d(uv0,lowA*.5);v(skirtA,lowA);
-     auditedEnd();
+     if(referenceDraw)auditedEnd();
     }
     ++adaptiveSeamPatches;
     if(portal && spring>boundary.lintel+.025)++portalHeaderBands;
@@ -8201,17 +8217,55 @@ for(const auto& door:game.doors){
   if(h<=l+1e-5)return;
   // Avoid coplanar depth flicker with wall faces and preserve alpha-independent panels.
   const GLboolean wasCulling=glIsEnabled(GL_CULL_FACE);glDisable(GL_CULL_FACE);
+  const GLboolean wasAlpha=glIsEnabled(GL_ALPHA_TEST),wasTextured=glIsEnabled(GL_TEXTURE_2D);
   glDisable(GL_ALPHA_TEST);glDisable(GL_TEXTURE_2D);
-  auto emit=[&](double t,double z,double depth=0.){countedVertex3d(wall.a.x+dx*t+nx*(1.+depth),z,-(wall.a.y+dy*t+ny*(1.+depth)));};
+  // Both faces carry the same leaf-local design. Clip against the jamb,
+  // never rescale the design into the remaining width as the door opens.
+  const double height=top-low;
   auditedBegin(GL_QUADS);
-  glColor3f(gothicDoor?.23f:.17f,gothicDoor?.24f:.21f,gothicDoor?.25f:.27f);emit(l,low);emit(h,low);emit(h,top);emit(l,top);
-  const double inset=.025;
-  if(h-l>inset*2){
-   glColor3f(gothicDoor?.39f:.34f,gothicDoor?.38f:.40f,gothicDoor?.36f:.48f);emit(l+inset,low+.12,.08);emit(h-inset,low+.12,.08);emit(h-inset,top-.12,.08);emit(l+inset,top-.12,.08);
-   glColor3f(door.locked?.75f:(gothicDoor?.23f:.08f),door.locked?.46f:(gothicDoor?.30f:.75f),door.locked?.12f:(gothicDoor?.34f:.96f));
-   for(int k=0;k<(gothicDoor?1:3);++k){double z=gothicDoor?low+(top-low)*.52:low+.35+k*(top-low-.7)/2.;emit(l+inset,z,.16);emit(h-inset,z,.16);emit(h-inset,z+.035,.16);emit(l+inset,z+.035,.16);}
+  for(int face : {-1,1}){
+   auto panel=[&](double u0,double u1,double z0,double z1,double layer,
+                  float red,float green,float blue){
+    const double a=std::max(l,t0+slide+.5*u0);
+    const double b=std::min(h,t0+slide+.5*u1);
+    if(b<=a+1e-6)return;
+    const double offset=face*(1.+layer);
+    auto point=[&](double t,double z){
+     countedVertex3d(wall.a.x+dx*t+nx*offset,low+height*z,-(wall.a.y+dy*t+ny*offset));
+    };
+    glColor3f(red,green,blue);
+    point(a,z0);point(b,z0);point(b,z1);point(a,z1);
+   };
+   panel(0,1,0,1,0,.105f,.115f,.14f);
+   const float warmth=gothicDoor?.09f:0.f;
+   for(int k=0;k<6;++k){
+    const double u=.06+.88*k/6.;
+    const float value=.225f+.018f*((k*5+(left?0:1))%4);
+    panel(u,u+.14,.04,.96,.14,value+warmth,value+.025f,value+.075f-warmth);
+    panel(u,u+.009,.04,.96,.25,.46f,.43f,.39f);
+   }
+   for(double u : {.018,.926}){
+    panel(u,u+.056,.014,.986,.34,.43f+warmth,.40f,.35f);
+    panel(u,u+.012,.014,.986,.47,.68f,.61f,.48f);
+   }
+   for(double z : {.055,.255,.695,.895}){
+    panel(.01,.99,z,z+.05,.58,.15f,.17f,.20f);
+    panel(.01,.99,z+.04,z+.05,.70,.50f+warmth,.46f,.38f);
+    for(double u : {.09,.465,.84})
+     panel(u,u+.055,z+.009,z+.031,.8,.69f,.57f,.37f);
+   }
+   // Stepped escutcheon beside the moving centre seam.
+   const double center=left?.80:.20;
+   panel(center-.145,center+.145,.405,.595,.61,.12f,.135f,.16f);
+   panel(center-.10,center+.10,.429,.571,.76,.55f,.46f,.32f);
+   const float r=door.locked?.98f:.12f,g=door.locked?.42f:.76f,b=door.locked?.09f:.99f;
+   panel(center-.060,center+.060,.457,.543,.92,r,g,b);
+   panel(left?.965:.015,left?.985:.035,.36,.64,.98,r,g,b);
   }
-  auditedEnd();glEnable(GL_TEXTURE_2D);glEnable(GL_ALPHA_TEST);if(wasCulling)glEnable(GL_CULL_FACE);
+  auditedEnd();
+  if(wasTextured)glEnable(GL_TEXTURE_2D);
+  if(wasAlpha)glEnable(GL_ALPHA_TEST);
+  if(wasCulling)glEnable(GL_CULL_FACE);
  };
  leaf(0,.5,true);leaf(.5,1,false);
 }
