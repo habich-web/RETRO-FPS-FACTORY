@@ -33,6 +33,9 @@ struct ArchitecturalDetailView {
  }
 
  bool potentiallyVisible(double forward, double lateral, double distanceSquared) const {
+  // Invalid projections must never force repeated detail to render.
+  if(!std::isfinite(forward) || !std::isfinite(lateral) ||
+     !std::isfinite(distanceSquared) || distanceSquared<0.0)return false;
   // Preserve close detail while turning, including tiles behind the player.
   if(distanceSquared<=nearDetailRadiusSquared || denominator<=0.0)return true;
   // Two world units conservatively cover tile extent and projecting relief.
@@ -47,7 +50,8 @@ struct ArchitecturalDetailView {
  // grazing views without retaining a full tile of back-facing line work.
  static bool etchingFaceVisible(double outwardCameraDistance, double distanceSquared,
                                 bool preserveAll=false) {
-  return preserveAll || (distanceSquared>=0.0 &&
+  return preserveAll || (std::isfinite(outwardCameraDistance) &&
+    std::isfinite(distanceSquared) && distanceSquared>=0.0 &&
     (distanceSquared<=nearDetailRadiusSquared || outwardCameraDistance>=-.05));
  }
 
