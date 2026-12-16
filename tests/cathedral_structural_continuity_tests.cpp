@@ -30,6 +30,12 @@ int main() {
  check(!invalidFit.include(.5,8.,7.,7.,7.,12.,12.),"reject inverted roof envelope");
  check(!invalidFit.include(.5,7.,std::numeric_limits<double>::quiet_NaN(),7.,7.,12.,12.),
        "reject nonfinite fitting sample");
+ // Valid floating-point endpoints can still overflow mid-interpolation.
+ const double huge=std::numeric_limits<double>::max();
+ check(!invalidFit.include(.5,0.,1.,huge,-huge,1.,1.),
+       "reject overflowed seam interpolation");
+ check(invalidFit.lowerDrop==0. && invalidFit.upperLift==0.,
+       "rejected seam sample must not corrupt accumulated fit");
  check(verticalBearing(3.,4.,3.84,4.04,3.875,4.),"shaft capital and rib overlap vertically");
  check(!verticalBearing(3.,3.8,3.84,4.04,3.875,4.),"detect shaft below capital");
  check(!verticalBearing(3.,4.,3.84,4.04,4.04,4.2),"reject rib merely touching capital");
@@ -110,6 +116,8 @@ int main() {
  check(!roofWallContinuous(7.,12.,4.,7.01,12.),"detect lower roof gap");
  check(!roofWallContinuous(7.,12.,4.,7.,std::numeric_limits<double>::quiet_NaN()),
        "reject non-finite transition geometry");
+ check(!roofWallContinuous(12.,7.,4.,7.,13.),
+       "reject inverted roof envelope even if face dimensions appear valid");
  // Unequal vaults and mixed flat/vault transitions, in either direction.
  for(double roofA: {6.,9.,12.}) for(double roofB: {7.,10.,14.}){
   const double low=std::min(roofA,roofB),high=std::max(roofA,roofB);
