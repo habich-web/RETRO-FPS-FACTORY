@@ -1,0 +1,26 @@
+name: Autonomous task readiness (no AI spend)
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: read
+concurrency:
+  group: autonomous-task-readiness
+  cancel-in-progress: true
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Inspect development issue without modifying repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Checking development queue; no AI coding runner is connected."
+          gh api "repos/${GH_REPO}/issues/1" --jq '"Issue #1: " + .title + " [" + .state + "]"'
+          echo "PASS: GitHub API accessible. No agent started, no code modified."
