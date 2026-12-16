@@ -142,5 +142,19 @@ int main() {
   const double low=top-solidSeamOverlap;
   check(top-low>=.025,"shallow solid-wall closure survives minimum height");
  }
+ // Additional geometry regression: seam closure must be monotonic with
+ // overlap, and never permit an opening to be filled with masonry.
+ for(double roofLow: {4.,6.,9.}) for(double roofHigh: {10.,12.,16.}) {
+  for(double opening: {0.,2.,3.5}) {
+   const double bottom=seamBottom(roofLow,opening);
+   check(bottom>=opening,"seam bottom preserves portal clearance");
+   check(roofWallContinuous(roofLow,roofHigh,opening,bottom,
+                            roofHigh+solidSeamOverlap),
+         "continuous roof envelope across varied openings");
+   check(!roofWallContinuous(roofLow,roofHigh,opening,
+                             opening-.001,roofHigh+solidSeamOverlap),
+         "reject even shallow obstruction inside opening");
+  }
+ }
  return failures?1:0;
 }
