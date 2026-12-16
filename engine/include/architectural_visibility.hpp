@@ -18,11 +18,14 @@ constexpr double cathedralOrnamentRadius(CathedralOrnament ornament) {
 // nadir that projection covers every direction, so directional culling stops.
 struct ArchitecturalDetailView {
  static constexpr double nearDetailRadiusSquared=8.0*8.0;
- double denominator;
- double sideScale;
- double planeGuard;
+ double denominator=0.0;
+ double sideScale=0.0;
+ double planeGuard=0.0;
+ bool validProjection=false;
 
  ArchitecturalDetailView(double tanHalfVerticalFov, double aspect, double pitch) {
+  if(!std::isfinite(tanHalfVerticalFov) || tanHalfVerticalFov<=0.0 ||
+     !std::isfinite(aspect) || aspect<=0.0 || !std::isfinite(pitch))return;
   const double c=std::cos(pitch), s=std::sin(pitch);
   // The top/bottom corner nearest the horizontal plane has the smallest
   // horizontal forward component. Use that corner, not a circular cone:
@@ -30,6 +33,8 @@ struct ArchitecturalDetailView {
   denominator=c-tanHalfVerticalFov*std::abs(s);
   sideScale=tanHalfVerticalFov*aspect;
   planeGuard=2.0*std::hypot(denominator,sideScale);
+  validProjection=std::isfinite(denominator) && std::isfinite(sideScale) &&
+                  sideScale>0.0 && std::isfinite(planeGuard);
  }
 
  bool potentiallyVisible(double forward, double lateral, double distanceSquared) const {
@@ -37,7 +42,11 @@ struct ArchitecturalDetailView {
   if(!std::isfinite(forward) || !std::isfinite(lateral) ||
      !std::isfinite(distanceSquared) || distanceSquared<0.0)return false;
   // Preserve close detail while turning, including tiles behind the player.
-  if(distanceSquared<=nearDetailRadiusSquared || denominator<=0.0)return true;
+  if(distanceSquared<=nearDetailRadiusSquared)return true;
+  // Invalid camera parameters cannot admit all distant ornaments. Preserve
+  // the near field and explicit diagnostics while the projection recovers.
+  if(!validProjection)return false;
+  if(denominator<=0.0)return true;
   // Two world units conservatively cover tile extent and projecting relief.
   // Test the expanded side planes without a per-tile square root or angle.
   return forward>=-2.0 &&
