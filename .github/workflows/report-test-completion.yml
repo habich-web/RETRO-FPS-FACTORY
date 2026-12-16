@@ -1,0 +1,42 @@
+name: Report Windows test completion
+on:
+  workflow_run:
+    workflows: ["Windows build and tests"]
+    types: [completed]
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: test-completion-report-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+jobs:
+  report:
+    if: github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Publish result to development issue
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            const result = run.conclusion || 'unknown';
+            const safeResult = ['success','failure','cancelled','timed_out','action_required','neutral','skipped'].includes(result) ? result : 'unknown';
+            const body = [
+              '## Automated Windows test report',
+              '',
+              '**Result:** ' + safeResult.toUpperCase(),
+              '**Run:** ' + run.html_url,
+              '**Branch:** ' + run.head_branch,
+              '**Commit:** ' + run.head_sha,
+              '',
+              'This is a GitHub Actions test result, not evidence that autonomous AI coding agents ran.',
+              'Screenshots/artifacts (if produced) are available from the linked run.',
+              'No paid AI service was invoked by this reporting workflow.'
+            ].join('\n');
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: 1,
+              body
+            });
