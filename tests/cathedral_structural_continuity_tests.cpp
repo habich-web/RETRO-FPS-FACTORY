@@ -164,5 +164,16 @@ int main() {
          "reject even shallow obstruction inside opening");
   }
  }
+ // Dense comparison with the original profile, including exact perimeter.
+ const Profile vault{7.,5.4};
+ for(int i=-64;i<=64;++i)for(int j=-64;j<=64;++j){
+  const double u=i/64.,v=j/64.;
+  const double expected=7.+5.4*std::pow(1.-std::abs(u),.72)*
+       std::pow(1.-std::pow(std::abs(v),6.),.55);
+  check(std::abs(vault.elevation(u,v)-expected)<1e-10,"optimized vault matches original");
+  check(vault.elevation(u,v)==vault.elevation(-u,-v),"vault symmetry");
+  if(std::abs(i)==64||std::abs(j)==64)
+   check(vault.elevation(u,v)==vault.spring,"exact wall springline");
+ }
  return failures?1:0;
 }

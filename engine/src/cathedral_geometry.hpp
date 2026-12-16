@@ -116,8 +116,10 @@ struct Profile {
    return 0.0;
   const double across=std::clamp(std::abs(u),0.0,1.0);
   const double along=std::clamp(std::abs(v),0.0,1.0);
-  const double pointed=std::pow(std::max(0.0,1.0-across),.72);
-  const double endCap=std::pow(std::max(0.0,1.0-std::pow(along,6.0)),.55);
+  if (across==1.0 || along==1.0 || rise==0.0) return spring;
+  const double pointed=across==0.0?1.0:std::pow(1.0-across,.72);
+  const double a2=along*along;
+  const double endCap=along==0.0?1.0:std::pow(std::max(0.0,1.0-a2*a2*a2),.55);
   return spring+rise*pointed*endCap;
  }
 };
