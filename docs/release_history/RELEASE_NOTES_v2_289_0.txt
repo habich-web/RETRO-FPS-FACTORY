@@ -1,0 +1,1 @@
+v2.289.0: Ear clipping diagonal midpoint containment and T-junction guards. Source tests only; Windows compilation and gameplay not verified.

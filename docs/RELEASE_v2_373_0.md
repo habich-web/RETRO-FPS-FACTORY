@@ -1,0 +1,2 @@
+# v2.373.0 — Fix missing ownership captures in CAPTURE_AND_SEND
+Root cause: the user-facing quick capture script never invoked the full TEST_CATHEDRAL multi-view ownership pipeline. The new quick ownership step captures matching normal/owner pairs for both room 27/39 junction and close views, runs green-owner attribution, and stops the capture on failure. ZIP packaging now requires four valid probes and MEASURED attribution; it cannot silently produce a misleading normal-only diagnostic ZIP. Windows runtime unverified.

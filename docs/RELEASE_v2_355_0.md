@@ -1,0 +1,3 @@
+# v2.355.0 — Cathedral portal material continuity
+
+Fixes a visible material discontinuity: ordinary portal jambs used hardcoded material 1 even where both rooms were Gothic vaulted masonry. Lower portal infill and collapsed-portal backing also used raw wall materials, which could create pale columns and incompatible surfaces around Gothic openings. For portals adjoining a vaulted room, structural jambs, lower infill and collapsed backing now use basalt material 6, while ordinary non-Gothic rooms retain their previous materials. No changes to passage dimensions or portal connectivity. This is a visual-material repair, not a verified fix for the dark openings or the green surfaces.

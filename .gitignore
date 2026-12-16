@@ -1,0 +1,11 @@
+logs/
+reports/
+build/
+dist/
+tools/cache/
+__pycache__/
+*.pyc
+*.exe
+*.obj
+*.pdb
+*.dll

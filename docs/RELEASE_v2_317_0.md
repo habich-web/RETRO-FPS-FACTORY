@@ -1,0 +1,2 @@
+# v2.317.0 — Full-height Gothic portal roof reveal
+Windows capture v2.316 shows three full-height portal edges per target room and zero conventional header patches. Instead of fabricating a lintel and blocking the passage, this release adds a narrow curved basalt reveal on the roof-facing edge of full-height portals, following the existing zAt profile. The reveal stays entirely above the roof edge and does not fill the doorway. This is a modest visual framing improvement, not a claimed fix for the large dark openings. Windows rendering unverified.

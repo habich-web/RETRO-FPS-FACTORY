@@ -1,0 +1,2 @@
+# v2.361.0 — Reciprocal ownership for adaptive-vault portal trim
+The October 28 Windows capture still detects green pixels in rooms 27 and 39. Full-height adaptive-vault roof trim was constructed on any wall with a nonnegative neighbor index, even when no unique reciprocal physical portal existed. This release requires exactly one coincident reverse portal with matching sill and full-height lintel, otherwise skips the trim and logs ADAPTIVE_VAULT_FULL_HEIGHT_TRIM_REJECTED. Windows gameplay appearance is not verified; dark gaps and green remain unresolved.

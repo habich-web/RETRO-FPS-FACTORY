@@ -1,0 +1,1 @@
+v2.292.0: Adaptive roof ear clipping now retains polygon vertices when a candidate triangle fails finite/winding checks. Convex recovery reports rejected triangles without incorrectly marking the whole ring completed.

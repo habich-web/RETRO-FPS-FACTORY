@@ -1,0 +1,1 @@
+v2.467.0: Frame-local memoization of actual door-portal lintel detection across seven Gothic wall-decoration passes. Retains original collision-derived lintel predicate; prefilters tiles with no architecture solids. Cache resets every frame. Windows build and FPS impact not verified.

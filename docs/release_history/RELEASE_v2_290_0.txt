@@ -1,0 +1,1 @@
+v2.290.0: Adaptive vault ear clipping now checks diagonal containment, crossing and T-junctions in both normal and relaxed paths. No Windows runtime visual verification.

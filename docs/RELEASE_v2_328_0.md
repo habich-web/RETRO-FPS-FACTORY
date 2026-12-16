@@ -1,0 +1,2 @@
+# v2.328.0 — Vault boundary audit reliability
+Fix the previous audit log's literal backslash-n terminator (it now writes a real newline), ensure rooms with joints but no special boundary counters are logged, and classify roof edges that have different heights separately from thin discarded joint segments. No render geometry changes. This improves the evidence from the next Windows capture but cannot itself fix visual gaps. Windows build and gameplay unverified.

@@ -1,0 +1,3 @@
+# 2.59.301 — Cathedral uncovered-pixel investigation
+
+Added a diagnostic-only framebuffer clear-color probe to determine whether the dark rectangular region in the v2.59.300 upward cathedral capture is an uncovered framebuffer area. The same four camera poses are automatically captured with a magenta clear color, compared, audited and packaged by the existing one-click cathedral A/B workflow. Normal rendering is unchanged. The probe distinguishes missing pixel coverage from very dark surfaces; it does not determine whether uncovered pixels represent intentional sky, portal openings, or a defect. Do not declare visual acceptance without Windows capture review.

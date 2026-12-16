@@ -1,0 +1,5 @@
+RETRO FPS FACTORY v2.310.0 - PORTAL SKIRT CLEARANCE
+- Suppress artificial roof skirts on full-height portals without lintels.
+- Reject nonfinite portal lintel and skirt lower heights.
+- Keep portal skirt lower edge at or above the actual lintel; solid-wall overlap unchanged.
+- Source regression checks added. Windows runtime visuals not verified.

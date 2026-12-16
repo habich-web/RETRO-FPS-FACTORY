@@ -1,0 +1,1 @@
+v2.59.51: From START_HERE.bat choose 9 once. It builds, runs the full gate, captures the cathedral, and packages the current quality-gate report. Upload only reports\UPLOAD_TO_CHATGPT.zip. Exit 2 still means visual approval blocked, not necessarily compilation failure.

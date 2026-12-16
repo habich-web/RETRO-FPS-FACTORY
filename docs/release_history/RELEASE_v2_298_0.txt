@@ -1,0 +1,1 @@
+v2.298.0: Fix OpenGL state leak when a narrow cathedral threshold is skipped. Restore current color, bound texture, texture enable, and cull-face enable on both sides of clearance gate.

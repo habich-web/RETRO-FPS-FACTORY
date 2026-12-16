@@ -1,0 +1,5 @@
+RETRO FPS FACTORY v2.59.20
+- Enforce clean root layout in release quality gate (non-destructive).
+- Remove duplicate test-file registrations in quality-gate configuration.
+- Add regression tests for root policy and preservation of unexpected user files.
+- No renderer/geometry changes; visual defects remain unverified and open.

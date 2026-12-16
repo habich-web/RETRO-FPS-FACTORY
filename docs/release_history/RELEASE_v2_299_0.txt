@@ -1,0 +1,1 @@
+v2.299.0: Threshold rendering state scope repair. Suppressed narrow-corridor thresholds now avoid any GL state mutation; emitted paving restores all touched state. Source regression tests included. Windows MSVC and gameplay unverified.

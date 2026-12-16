@@ -1,0 +1,3 @@
+# v2.350.0 — Curved portal shoulder clipping
+
+The v2.349 portal spandrel taper clipped narrow masonry against a *linear interpolation* of roof clearance. Gothic roof profiles are curved, so the interpolated cutoff could fall in the wrong position and cause a wedge, an invalid face, or a discarded seam section. v2.350 uses a bounded 24-step bisection against the actual roof elevation and the interpolated masonry bottom. The original aperture protection and reciprocal ownership checks remain. Adds explicit clipped-section accounting. Windows compile and gameplay appearance are not verified in this environment.

@@ -1,0 +1,2 @@
+# v2.318.0 — Curved Gothic voussoir masonry
+Replaced the featureless strip added in v2.317 above full-height portal roofs with profile-following, staggered basalt voussoirs. Each segment is inset to expose narrow mortar joints, has alternating masonry height/color and a raised keystone at the centre. All vertices remain at or above the sampled vault profile; this does not fill the dark upper wall opening. Source-level tests only; Windows runtime graphics unverified. Preserves the cleaned root and build/generator dependencies.

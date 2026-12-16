@@ -1,0 +1,1 @@
+v2.309.0 - curved roof-to-portal clipping: sample actual vault profile with bounded bisection rather than assuming linear height across a segment. Windows runtime unverified.

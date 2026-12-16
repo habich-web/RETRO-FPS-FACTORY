@@ -1,0 +1,5 @@
+# v1.05.0 — Cathedral atmosphere and architectural readability
+
+The cathedral fog is now scaled to the actual room footprint and ceiling height. The previous hard-coded 7–36 unit fog interval could obscure the very distant arches and clerestory silhouettes added in recent releases. The new bounded linear fog preserves longer views in monumental rooms while maintaining atmospheric perspective. The generated game's seed selects one of two subdued haze palettes (cool slate or warm smoky stone). The fog applies to 3D scene geometry and remains disabled for HUD drawing. Other room types retain their existing fog configuration. No changes to collision, doors, enemies, or controls are intended.
+
+Verification: native GCC C++20 unit tests for sizing, bounds, nonfinite inputs and palette selection; preexisting v1.04 lighting regression; source insertion and archive CRC checks. Full Windows MSVC compilation and actual in-game rendering are not verified here. This is atmospheric fog, not physically based volumetric light or dynamic shadows.

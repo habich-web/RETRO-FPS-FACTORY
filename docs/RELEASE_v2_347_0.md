@@ -1,0 +1,3 @@
+# v2.347.0 — Portal spandrel envelope integrity
+
+The spandrel renderer previously accepted the first geometrically matching back wall, even when more than one reciprocal wall matched. It also used portal lintels and sills without verifying that both rooms agreed. This release requires exactly one reciprocal boundary and matching lintel/sill envelopes before submitting upper masonry. Ambiguous and inconsistent connections are logged and rejected instead of risking a large slab across a passage. This is a safety/geometry ownership correction; it is not proof that dark openings or green surfaces are fixed. Windows build and visuals unverified.

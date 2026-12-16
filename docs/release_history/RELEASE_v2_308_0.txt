@@ -1,0 +1,1 @@
+v2.308.0: clip adaptive vaulted-roof portal skirts to lintel height instead of dropping whole boundary segments. Source tests only; Windows compilation and gameplay visuals unverified.

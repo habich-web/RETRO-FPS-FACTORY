@@ -1,0 +1,1 @@
+v0.87.0: springline-aligned pointed bay arch geometry and restrained local lighting.

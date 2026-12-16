@@ -1,0 +1,2 @@
+# v2.371.0 — Region-specific green surface attribution
+Extends v2.370 depth-tested surface ownership audit to report each render pass's pixel bounding box, affected upper-half pixels, and fraction of detected green. Affected views now identify their dominant depth-passing owner. This enables targeted investigation of the persistent room 27 and room 39 green patches without speculative architectural edits. It does not identify the actual material, prove root cause, or repair the dark gaps. Windows capture is required to populate the new evidence.

@@ -1,0 +1,3 @@
+# v2.384.0 — Gothic structural coverage audit
+
+This release shifts focus from further curvature tweaks to measurable structural gaps. The C++ renderer now counts portal-spandrel intervals with actual clearance for masonry, separately from intervals intentionally submerged in the protected opening. It emits `PORTAL_SPANDREL_COVERAGE_WARNING` when an entire seam produces zero faces despite eligible masonry intervals, with room and neighbor identifiers and rejection counts. This is an instrumented diagnostic update, not a confirmed visual fix. Compare the warnings against the user's room 27/39 screenshots on the next Windows capture.

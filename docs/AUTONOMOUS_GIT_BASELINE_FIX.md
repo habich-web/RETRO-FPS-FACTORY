@@ -1,0 +1,1 @@
+v2.510.0: Autonomous agent now initializes a repository inside the game folder, even when a parent directory is a Git repository. Existing local changes are preserved in a recoverable safety snapshot commit before development; no files are silently discarded. Windows runtime not verified.

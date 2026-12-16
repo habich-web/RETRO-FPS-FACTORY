@@ -1,0 +1,3 @@
+# v2.380.0 — Conservative Gothic aperture terminal segments
+
+Corrects a residual edge case in the C++ adaptive portal-spandrel renderer. Previously the maximum-depth guard rejected a submerged midpoint only when both endpoints were valid; mixed valid/invalid samples could still emit an untrimmed full-width face. Terminal segments now require all three clearance samples to be valid before emitting masonry. Invalid spans are omitted conservatively. This favors keeping a real doorway open over covering it with an incorrect face, but may expose small uncovered edges. Actual Windows screenshots are required to determine visual impact and whether the previously observed dark rectangular gaps are improved. No unrelated gameplay features changed.

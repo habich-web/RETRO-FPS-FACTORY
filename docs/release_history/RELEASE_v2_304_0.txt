@@ -1,0 +1,1 @@
+v2.304.0: Reject non-finite room heights and wall endpoints before transferring ceiling ownership to a curved roof. Prevents invalid vault ownership from suppressing the planar fallback. Windows build and visuals not verified.

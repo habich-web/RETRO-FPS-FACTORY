@@ -1,0 +1,3 @@
+# v2.59.220 — Cathedral roof structural ownership
+
+This is a targeted **geometry correction**, not a completed artistic overhaul. The old cross-room diagonal roof beam was still drawn in vaulted rooms after the new roof mesh, and the old perpendicular grid and bosses were still present under the new three-bay panels. These competing systems are now excluded from canopy rooms. The 3-bay panel framing is the single roof owner. Redundant masonry overlays are removed and decorative bosses are limited to one per bay. Door/portal geometry and collision are not changed. Verify actual Windows screenshots; the root cause of every dark opening is not yet established. Option 9 remains focused; full gate is available separately.

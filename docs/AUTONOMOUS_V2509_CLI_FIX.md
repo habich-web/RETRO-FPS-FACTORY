@@ -1,0 +1,1 @@
+v2.509.0: Corrects Codex exec argument rejection by replacing unsupported --full-auto with --sandbox workspace-write. Preserves noninteractive exec, Git checkpoints, build/test rollback and logs. Codex authentication and Windows execution not verified.

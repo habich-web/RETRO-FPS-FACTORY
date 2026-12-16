@@ -1,0 +1,1 @@
+v2.303.0: Adaptive doorway threshold depth search. Replaces depth-halving with a 12-step bounded search, preserves valid narrow thresholds, and suppresses footprints that fail the minimum clearance. Windows build and gameplay not verified.

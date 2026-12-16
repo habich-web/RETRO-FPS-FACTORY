@@ -1,0 +1,3 @@
+# v2.352.0 — Full-height portal envelope consistency
+
+Fix a regression in v2.351 portal backing fallback. The new backing validation compared numeric lintels even when both values were nonpositive, while the existing portal-spandrel validator correctly treats any two nonpositive lintels as the same full-height opening sentinel. The mismatch could convert valid open passages into solid walls (including oversized opaque slabs). The two validators now agree: unique reciprocal edge, sill within 0.04 m, and either both nonpositive lintels or both positive lintels within 0.04 m. Generated moving-door overrides remain intact. This is a targeted safety repair; Windows build and actual visual appearance remain unverified.

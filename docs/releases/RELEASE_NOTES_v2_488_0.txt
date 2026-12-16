@@ -1,0 +1,1 @@
+v2.488.0: Batch repeated Gothic portal jamb, course, recessed field and cornice textured cuboids in one OpenGL QUADS submission per portal, preserving per-stone color and pointed arch prisms. Source checks only; Windows rendering and FPS unverified.

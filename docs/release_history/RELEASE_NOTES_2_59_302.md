@@ -1,0 +1,3 @@
+# v2.59.302 — Actual renderer surface-owner diagnostic
+
+Adds opt-in stencil ownership classification to `retro_fps_sector_demo.exe`, the executable used for Windows cathedral captures. Four matched upward-looking captures classify depth-passing floor, ceiling, wall/portal, architectural decoration, vaulted-roof, unscoped and uncovered pixels. `cathedral_surface_owner_audit.json` and BMPs are included in the existing one-click A/B evidence flow. Requires an 8-bit stencil buffer. Does not alter gameplay geometry or claim dark gaps are resolved. Important: earlier v2.59.301 clear-color diagnostic was in a separate renderer, so its 0% result should not be treated as proof about sector_demo.

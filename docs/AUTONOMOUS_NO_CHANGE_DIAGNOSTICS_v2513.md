@@ -1,0 +1,1 @@
+v2.513.0: When Codex exits successfully without changing tracked source, the runner now stops instead of consuming the remaining task queue. The event log records elapsed time and transcript tail and points to the full cycle agent log. No changes are misreported as verified. No Codex CLI or Windows runtime execution was possible in the build environment.

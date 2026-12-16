@@ -1,0 +1,5 @@
+v2.295.0 - ATOMIC ADAPTIVE ROOF RECOVERY
+- Validate every proposed convex roof recovery triangle before emitting any geometry.
+- Avoid partially filled fan recoveries when later triangles fail.
+- Separate successful recoveries from rejected preflight in room-specific diagnostics.
+- Windows compilation and gameplay visuals not verified.

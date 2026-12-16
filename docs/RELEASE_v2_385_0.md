@@ -1,0 +1,3 @@
+# v2.385.0 — Portal envelope classification and coverage evidence
+
+Based on the October 28 room 27/39 capture: three full-height portal candidates and zero portal spandrel transitions do not prove missing masonry. The C++ renderer now reports every upper-seam skip with its actual opening height, roof envelope, clearance, and skip reason. Visible-envelope diagnostics check the reciprocal portal edge and distinguish true two-sided full-height sentinels from asymmetric lintel pairs; asymmetric pairs receive an explicit warning. These are targeted diagnostics, not a claimed visual fix. No doorway geometry or collision behavior changed. Windows compile and visual behavior remain unverified.

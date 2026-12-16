@@ -1,0 +1,3 @@
+# v2.349.0 — Curved portal-spandrel taper correction
+
+Repairs a specific mismatch in the v2.348 curved-roof spandrel: near a tapered segment, the clipping formula still used the old constant ceiling height (`high`) despite the segment's roof-dependent top (`topLeft`/`topRight`). The correction clips against actual local height, reevaluates roof height at clipped endpoints, and retains the valid portion of mixed-roof taper sections instead of discarding the entire section. Midpoint subdivision now also responds to upper-roof curvature. Existing reciprocal portal and opening protection remain. This is a source-level repair; Windows compilation and in-game visual closure remain unverified.

@@ -1,0 +1,1 @@
+v2.291.0: Validate all adaptive roof triangle vertices, winding, area and sampled heights before tessellation. Report per-room rejected triangles and unresolved boundaries. Windows runtime not verified.

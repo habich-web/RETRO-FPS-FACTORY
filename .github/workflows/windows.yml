@@ -1,0 +1,14 @@
+name: Windows build and tests
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m unittest discover -s tools -p "test_agent*.py"
+      - run: cmake -S . -B build -A x64 -DRFF_FETCH_SDL3=ON -DBUILD_TESTING=ON
+      - run: cmake --build build --config Release --parallel 2
+      - run: ctest --test-dir build -C Release --output-on-failure --timeout 120 --no-tests=error

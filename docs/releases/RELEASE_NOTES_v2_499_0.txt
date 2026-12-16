@@ -1,0 +1,6 @@
+v2.499.0 Root layout repair
+- Moved eight old release notes to docs/releases.
+- Moved benchmark batch to tools/commands and updated START_HERE menu C.
+- Corrected benchmark report output to use project root.
+- Preserved START_HERE, CAPTURE_AND_SEND and LAUNCH_GAME root entrypoints.
+- Release ZIP excludes Python test caches.

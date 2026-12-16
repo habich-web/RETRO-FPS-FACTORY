@@ -1,0 +1,1 @@
+v2.507.0: Replace fragile batch installer with Python subprocess runner. Logs commands and exit codes, flushes output, handles missing winget and UAC/timeout errors, preserves manual approval. Windows installation not verified.

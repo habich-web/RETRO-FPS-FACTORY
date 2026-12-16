@@ -1,0 +1,3 @@
+Agent 3.6.8 - Targeted Ubuntu namespace repair
+
+Fixes inverted sysctl selection in guest sandbox helper: kernel.unprivileged_userns_clone=0 must be changed temporarily to 1; AppArmor restriction=1 temporarily to 0. Verifies every write, restores original values on normal exit, and reports restoration failure. Requires explicit REPAIR approval and sudo. Guest-wide change still applies temporarily; a forced shutdown may prevent restoration. Windows execution and successful Codex sandboxing remain unverified.

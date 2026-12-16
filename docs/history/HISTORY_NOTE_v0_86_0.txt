@@ -1,0 +1,1 @@
+v0.86.0: Remove overlapping diagonal ceiling ribbons, use vault-aligned springline, tighten lighting attenuation.

@@ -1,0 +1,3 @@
+# v2.382.0 — Consistent curved roof clipping at Gothic portal junctions
+
+The C++ portal spandrel clipper previously bisected a roof-height crossing using a linearly interpolated lower edge, even though adaptive subdivision used the real curved lower roof profile. The resulting clipping position and cut height could disagree with the actual vault boundary, leaving an inaccurate wedge or gap at the wall/door/roof junction. The clipper now evaluates `lowerAt(point)` for clearance at each bisection sample and at the final cut point, with a finite-height guard. The lower profile is defined once and shared by the clipper and subdivision. No Windows compilation or visual proof of repair is claimed.

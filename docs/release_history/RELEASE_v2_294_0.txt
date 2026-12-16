@@ -1,0 +1,6 @@
+v2.294.0 - PLANAR SURFACE COMPLETENESS AUDIT
+- Record emitted planar triangle counts.
+- Treat rejected final triangles as unresolved surface boundaries.
+- Include accepted triangle counts and final rejection status in room-specific diagnostics.
+- No changes to gameplay topology, doors, or collision.
+Windows compilation and runtime appearance not verified.

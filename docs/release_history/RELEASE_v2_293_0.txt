@@ -1,0 +1,1 @@
+v2.293.0: Reject inverted final planar triangles and report room-specific unresolved floor/ceiling boundaries. Static source checks only; Windows runtime not verified.

@@ -1,0 +1,2 @@
+# v2.329.0 — Edge-level vault gap localization
+Add one VAULT_EDGE_AUDIT record for each reciprocal full-height vault edge, identifying room and neighbor, edge length, and absolute difference between the two roof elevations at start/midpoint/end. Classify matched (<=2.5 cm), mismatched, and invalid samples. Unlike room-level counters, this can localize a mismatch to the specific pair of rooms responsible. Does not change geometry, cannot by itself repair visual defects, and Windows compilation/visuals remain unverified.

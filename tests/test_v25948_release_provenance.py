@@ -1,0 +1,12 @@
+from pathlib import Path
+import re
+root=Path(__file__).resolve().parents[1]
+version=(root/'VERSION').read_text().strip()
+source=(root/'engine/src/sector_demo.cpp').read_text()
+package=(root/'tools/package_cathedral_reports.py').read_text()
+assert 'sectorBuildIdentity=RETRO_FPS_IDENTITY' in source
+assert 'RETRO_FPS_RELEASE' in (root/'CMakeLists.txt').read_text()
+assert '#define RETRO_FPS_IDENTITY "RETRO FPS FACTORY " RETRO_FPS_RELEASE' in (root/'engine/src/release_identity.h.in').read_text()
+assert "'release': (Path(__file__).resolve().parents[1] / 'VERSION')" in package
+assert '--version' in source
+print('PASS release provenance '+version)

@@ -1,0 +1,63 @@
+param([string]$ToolsDir = (Join-Path $PSScriptRoot 'cache'), [switch]$Offline)
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+$ToolsDir = [IO.Path]::GetFullPath($ToolsDir)
+$install = Join-Path $ToolsDir 'winlibs'
+$marker = Join-Path $install '.rff_verified.json'
+function Find-Compiler([string]$root) {
+  if (!(Test-Path $root)) { return $null }
+  Get-ChildItem -Path $root -Filter 'g++.exe' -File -Recurse -ErrorAction SilentlyContinue | Where-Object { (Test-Path (Join-Path $_.DirectoryName 'gcc.exe')) -and (Test-Path (Join-Path $_.DirectoryName 'mingw32-make.exe')) } | Select-Object -First 1 -ExpandProperty DirectoryName
+}
+function Fail([string]$message) { throw $message }
+try {
+  New-Item -ItemType Directory -Force -Path $ToolsDir | Out-Null
+  if (Test-Path $marker) {
+    $meta = Get-Content $marker -Raw | ConvertFrom-Json
+    $archive = Join-Path $ToolsDir $meta.file
+    $compilerDir = Find-Compiler $install
+    if ($compilerDir -and (Test-Path $archive) -and ((Get-FileHash $archive -Algorithm SHA256).Hash -eq $meta.sha256)) {
+      Write-Output $compilerDir
+      exit 0
+    }
+  }
+  if ($Offline) { Fail 'Offline: no verified portable compiler cache available.' }
+  # GitHub release metadata includes an asset SHA-256 digest; refuse downloads without it.
+  $headers = @{ 'User-Agent'='RetroFPSFactory/0.5.4'; 'Accept'='application/vnd.github+json' }
+  $release = Invoke-RestMethod -Uri 'https://api.github.com/repos/brechtsanders/winlibs_mingw/releases/latest' -Headers $headers
+  $assets = @($release.assets | Where-Object { $_.name -match '^winlibs-x86_64-posix-seh-gcc-.*ucrt.*\.zip$' -and $_.digest -match '^sha256:[a-fA-F0-9]{64}$' })
+  if ($assets.Count -eq 0) { Fail 'No WinLibs UCRT x64 ZIP with published SHA-256 digest. Refusing unverified download.' }
+  $asset = $assets | Select-Object -First 1
+  $expected = ($asset.digest -split ':')[1].ToUpperInvariant()
+  $archive = Join-Path $ToolsDir $asset.name
+  if (!(Test-Path $archive) -or ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected)) {
+    [Console]::Error.WriteLine('INFO: Downloading verified portable GCC toolchain (large download; this may take several minutes)...')
+    Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $archive -UseBasicParsing
+  }
+  if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) { Fail 'Compiler archive SHA-256 mismatch.' }
+  $stage = Join-Path $ToolsDir 'winlibs-staging'
+  if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+  New-Item -ItemType Directory -Force -Path $stage | Out-Null
+  Expand-Archive -Path $archive -DestinationPath $stage
+  $compilerDir = Find-Compiler $stage
+  if (!$compilerDir) { Fail 'Archive lacks g++, gcc, or mingw32-make.' }
+  # Move-Item into an existing directory nests the source and can fail with
+  # 'directory is not empty'. Use a sibling backup and rename atomically.
+  $backup = Join-Path $ToolsDir 'winlibs-previous'
+  if (Test-Path $backup) { Remove-Item -LiteralPath $backup -Recurse -Force }
+  if (Test-Path $install) { Rename-Item -LiteralPath $install -NewName 'winlibs-previous' }
+  try {
+    Rename-Item -LiteralPath $stage -NewName 'winlibs'
+  } catch {
+    if ((Test-Path $backup) -and !(Test-Path $install)) {
+      Rename-Item -LiteralPath $backup -NewName 'winlibs'
+    }
+    throw
+  }
+  if (Test-Path $backup) { Remove-Item -LiteralPath $backup -Recurse -Force }
+  $compilerDir = Find-Compiler $install
+  @{ file=$asset.name; sha256=$expected; source=$asset.browser_download_url } | ConvertTo-Json | Set-Content -Path $marker -Encoding UTF8
+  Write-Output $compilerDir
+} catch {
+  Write-Error "Portable compiler bootstrap: $($_.Exception.Message)"
+  exit 1
+}

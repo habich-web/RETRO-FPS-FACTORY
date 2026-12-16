@@ -1,0 +1,2 @@
+RETRO FPS FACTORY v2.311.0 - Shared vault portal joint clearance
+Clamps shared vaulted-roof seam geometry to the actual portal lintel; prevents 8mm decorative overlap from extending into doorway. Adds regression tests. Windows build and visual appearance unverified.

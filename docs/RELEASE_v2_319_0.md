@@ -1,0 +1,2 @@
+# v2.319.0 — Visible, clearance-protected Gothic portal fascia
+The v2.318 voussoirs were entirely above the roof profile and could be occluded by the vault from within the cathedral. Add a matching segmented stone fascia just below the real curved profile, with per-endpoint sloped-floor clearance of 2.35 m and at most 0.11 m projection. Reject segments without clearance, retain mortar joints and keystones. This should make the detailing more visible without recreating a full-width rectangular doorway slab. Windows compilation and visuals not verified.

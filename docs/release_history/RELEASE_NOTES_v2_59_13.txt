@@ -1,0 +1,2 @@
+v2.59.13 - full wall surface provenance diagnostics
+Opt-in RETRO_FPS_WALL_AUDIT=1 logs actual wallQuad submissions with room/wall/neighbor ownership, surface role, material, dimensions, and tall-panel flags. Covers sector backing, door headers, portal frames, and decorative wall surfaces. Mandatory regression added. Does NOT fix or verify the pale slabs or ceiling gaps.

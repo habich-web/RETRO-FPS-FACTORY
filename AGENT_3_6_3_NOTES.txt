@@ -1,0 +1,8 @@
+Agent 3.6.3 - SSH key caching and Codex guest sandbox diagnostics
+- Uses Windows OpenSSH ssh-agent to cache the unlocked dedicated key; never stores passphrases.
+- If Windows ssh-agent service cannot start, administrator must enable it once. No automatic elevation.
+- Detects unavailable Linux user/network namespaces before running Codex; records BLOCKED instead of false success.
+- Optional explicit GUEST ONLY consent allows Codex to run without its inner sandbox INSIDE the isolated VM; this is less secure inside Ubuntu. Do not use with host shared folders or sensitive guest data.
+- A reviewer in guest-unsandboxed mode is advisory, not OS-enforced read-only.
+- Role logs now flag bwrap errors even if Codex exits 0; unchanged Git baseline flagged NO_SOURCE_CHANGES.
+- ZIP and Bash syntax validated; actual Windows/VirtualBox run NOT verified.

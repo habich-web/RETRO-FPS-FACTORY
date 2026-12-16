@@ -1,0 +1,9 @@
+# Each non-comment line is one implementation cycle, in priority order.
+Investigate and repair oversized rectangular cathedral wall openings, preserving navigable door clearance and existing Gothic masonry. Add regression tests for affected portal geometry.
+Repair exposed roof/wall junctions and disconnected-looking vault supports in cathedral gallery and room transitions. Add structural continuity checks.
+Reduce OpenGL immediate-mode geometry submissions across the highest-cost cathedral rendering systems, without changing visible texture, color or draw state ordering.
+Improve camera-aware visibility for repeated distant architectural detail while preserving nearby details, diagnostic modes, and roof ownership.
+Add instrumentation for total per-frame OpenGL submissions and rendered architectural primitives so performance regressions can be compared with the FPS benchmark.
+Improve Gothic cathedral material variation and masonry depth without introducing exposed sky or new doorway collisions.
+Audit and repair architectural integrity checks so they test actual current behavior, not obsolete source-code string patterns.
+Optimize the cathedral renderer's repeated roof, vault and wall material queries with safe invalidation after procedural map regeneration.

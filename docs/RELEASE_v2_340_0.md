@@ -1,0 +1,3 @@
+# v2.340.0 — Mixed-roof depth-write and culling state repair
+
+Two-sided upper-wall masonry previously enabled depth testing and textures but did not account for disabled depth writes or enabled face culling inherited from other renderer passes. The mixed-roof path now temporarily enables depth writes and disables culling while drawing both sides, then restores the previous state. New bounded per-connection counters record both inherited state conditions. This addresses possible state-driven invisibility/occlusion but does not establish the root cause of the dark openings or green pixels. Windows compilation and gameplay appearance remain unverified.

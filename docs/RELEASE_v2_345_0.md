@@ -1,0 +1,3 @@
+# v2.345.0 — Portal opening ownership and seam audit
+
+This release explicitly distinguishes a legitimate full-height portal aperture from the masonry above it. The spandrel diagnostics now report the actual protected opening elevation, shared ceiling, full-height status, submitted faces, clipped portions and invalid coordinates. This makes the next Windows capture actionable: a dark rectangle below the protected opening cannot be fixed by adding upper-wall patches without obstructing a real passage. Also prevents a nearly-zero denominator when clipping tiny seam triangles. No visual fix is claimed until a Windows screenshot confirms it.

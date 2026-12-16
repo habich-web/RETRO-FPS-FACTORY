@@ -1,0 +1,3 @@
+# v2.383.0 — Quarter-point doorway clearance protection
+
+The C++ portal spandrel adaptive renderer now samples doorway clearance at five positions (endpoints, midpoint, and both quarter points) instead of three. This detects short Gothic roof valleys hidden between previously accepted samples, forces adaptive splitting on quarter-point aperture crossings, and conservatively rejects any terminal face with a submerged sample. The change addresses a specific geometry edge case; it does not demonstrate that the photographed dark cathedral openings are fixed. Windows compilation and screenshot comparison are still required.

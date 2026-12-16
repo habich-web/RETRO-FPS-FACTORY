@@ -1,0 +1,3 @@
+# v2.342.0 — Portal visibility envelope audit
+
+The v2.340 Windows capture showed 3,791 wall submissions and mixed-roof patches at elevations 7.75–10.13 m, while the dark rectangle persisted below. Further speculative render-state fixes are not warranted. This release adds a one-owner, per-portal diagnostic containing physical opening span, shared floor, aperture top, headroom, each ceiling, ceiling step, both vault springline elevations, full-height status and door ownership. The measurements distinguish a legitimate view into an unlit neighbor from a missing header or misplaced masonry in the next Windows capture. No portal collision or geometry is changed. Visual closure remains unverified.

@@ -1,0 +1,48 @@
+{
+  "release": "2.59.35",
+  "platform": "Linux source-only checks; Windows MSVC runtime not executed",
+  "checks": [
+    {
+      "test": "test_v25930_wall_state.py",
+      "passed": true,
+      "detail": "PASS wall texture state, degenerate guard, F13 diagnostic, runtime identity\n"
+    },
+    {
+      "test": "test_v25931_slab_audit.py",
+      "passed": true,
+      "detail": "PASS diagnostic pale-surface scan; no visual approval inferred\n"
+    },
+    {
+      "test": "test_v25932_multiview.py",
+      "passed": true,
+      "detail": "PASS: deterministic cathedral camera positions, view selection, report packaging\n"
+    },
+    {
+      "test": "test_v25933_capture_integrity.py",
+      "passed": true,
+      "detail": "PASS: BMP structural validation and stale capture removal\n"
+    },
+    {
+      "test": "test_v25934_doorway_selection.py",
+      "passed": true,
+      "detail": "PASS: doorway and vaulted cathedral candidates prioritized\n"
+    },
+    {
+      "test": "test_v25935_capture_coverage.py",
+      "passed": true,
+      "detail": "PASS: eight-view completeness, integrity and explicit visual approval state\n"
+    },
+    {
+      "test": "syntax:tools/capture_cathedral_views.py",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "test": "syntax:tools/package_cathedral_reports.py",
+      "passed": true,
+      "detail": ""
+    }
+  ],
+  "passed": 8,
+  "failed": 0
+}

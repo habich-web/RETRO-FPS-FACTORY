@@ -1,0 +1,1 @@
+v2.301.0: Corridor threshold boundary-crossing guard. Checks full paving segments against concave room boundaries, not just sampled points. Windows runtime unverified.

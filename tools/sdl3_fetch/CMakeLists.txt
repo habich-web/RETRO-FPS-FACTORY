@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.21)
+project(RFFDownloadSDL NONE)
+include(FetchContent)
+FetchContent_Declare(SDL3 URL https://github.com/libsdl-org/SDL/archive/refs/tags/release-3.2.28.tar.gz DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+FetchContent_Populate(SDL3)

@@ -1,0 +1,3 @@
+# v2.386.0 — Gothic portal coverage diagnostics
+
+The C++ renderer now emits `PORTAL_SPANDREL_COVERAGE` for every valid portal-neighbor candidate, including those rejected by reciprocal pairing, outdoor-room exclusion, missing vault ownership, or non-owner suppression. Each record includes room IDs, wall coordinates, reciprocal count, ownership, both vault flags, full-height status, opening top, shared ceiling, roof top, and potential upper masonry height. This addresses the blind spot in v2.385 diagnostics where the capture reported full-height portal candidates but no spandrel transitions. It is instrumentation, **not** a visual fix. No Windows compilation or screenshot confirmation has been performed.

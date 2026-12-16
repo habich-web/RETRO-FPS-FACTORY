@@ -1,0 +1,1 @@
+v0.84: Solid-wall cathedral springer integration; previous releases preserved externally.

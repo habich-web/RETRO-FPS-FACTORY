@@ -1,0 +1,1 @@
+v2.504.0: Installer failure visibility hotfix. Fixes stale ERRORLEVEL handling in menu, displays setup failure and log location, retains console with pause. Does not change dependency sources or install without consent. Windows runtime remains unverified.

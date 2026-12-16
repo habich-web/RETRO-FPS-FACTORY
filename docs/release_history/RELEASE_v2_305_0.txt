@@ -1,0 +1,1 @@
+v2.305.0 Adaptive vaulted-roof ownership checks polygon area and proper self-intersections before suppressing planar ceiling. Windows compilation and gameplay not verified.

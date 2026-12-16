@@ -1,0 +1,5 @@
+# v2.341.0 — Continuous mixed-roof masonry texturing
+
+The 2026-10-27 v2.340 Windows capture confirms roof patches are generated (24 per connection) with heights 7.75–10.13 m in room 27 and 5.15–10.13 m in room 39; OpenGL state correction counters remain zero. This means those patches do not occupy the lower part of a full-height portal, and cannot by themselves explain or close the dark opening beneath the adjacent ceiling. Avoid incorrectly claiming the dark gap is fixed.
+
+This release corrects a real visual discontinuity: each 1/24th wall strip previously restarted its horizontal texture coordinates at 0 and 1, creating repetitive narrow vertical basalt strips and discontinuous mortar. Both sides now use continuous edge-distance-based UV coordinates, including split pieces around roof crossings. Existing headroom and ownership rules remain. Windows visuals and compilation not verified here. Next major task: identify the actual portal aperture silhouette and whether darkness is a legitimate view into an unlit neighboring room or a missing wall.

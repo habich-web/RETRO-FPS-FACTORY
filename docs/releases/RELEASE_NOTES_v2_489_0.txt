@@ -1,0 +1,1 @@
+v2.489.0: Introduces a 32-tile distance horizon for three secondary Gothic facade generators, preserving near-field and all diagnostic views. Opaque walls, structural power bays, superstructures, doors and collision remain unconditional. Windows runtime and FPS unverified.

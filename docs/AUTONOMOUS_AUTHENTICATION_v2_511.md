@@ -1,0 +1,1 @@
+v2.511.0: Adds menu D -> 7 interactive Codex login, preflight login status check before Git changes, and avoids logging credentials. Authentication uses the Codex CLI login flow, not manually pasted API keys. Windows login not verified here.

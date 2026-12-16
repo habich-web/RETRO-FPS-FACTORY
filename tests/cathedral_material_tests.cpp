@@ -1,0 +1,48 @@
+#include "cathedral_materials.hpp"
+#include <limits>
+#include <cstdlib>
+
+static void check(bool value){if(!value)std::abort();}
+int main(){
+ sector::World world;
+ world.rooms.resize(3);
+ world.rooms[0].kind=72;
+ world.rooms[0].walls.push_back({{0,0},{0,2},1});
+ world.rooms[1].walls.push_back({{0,2},{0,0},0});
+ world.rooms[2].walls.push_back({{4,2},{4,0},1});
+ std::vector<sector::Door> doors;
+ check(cathedral::thresholdMasonry(world,doors,0));
+ check(cathedral::thresholdMasonry(world,doors,1));
+ check(!cathedral::thresholdMasonry(world,doors,2)); // No recursive propagation.
+ check(!cathedral::thresholdMasonry(world,doors,99));
+ world.rooms[1].outdoor=true;
+ check(!cathedral::thresholdMasonry(world,doors,1));
+ world.rooms[1].outdoor=false;
+ world.rooms[0].walls[0].neighbor=-1;
+ check(!cathedral::thresholdMasonry(world,doors,1)); // Stale, one-way link.
+ world.rooms[1].walls[0].neighbor=-1;
+ sector::Door door;door.room=0;door.wall=0;door.otherRoom=1;door.otherWall=0;
+ doors.push_back(door);
+ check(cathedral::thresholdMasonry(world,doors,1)); // Closed door record.
+ sector::Door inner;inner.room=1;inner.otherRoom=2;
+ check(cathedral::doorMasonry(world,doors,inner,false)); // Door beyond entrance.
+ inner.room=2;inner.otherRoom=2;
+ check(!cathedral::doorMasonry(world,doors,inner,false)); // No graph propagation.
+ check(cathedral::doorMasonry(world,doors,inner,true)); // Cathedral camera continuity.
+ world.rooms[2].outdoor=true;
+ check(!cathedral::doorMasonry(world,doors,inner,true));
+ world.rooms[2].outdoor=false;
+ inner.room=-1;inner.otherRoom=99;
+ check(!cathedral::doorMasonry(world,doors,inner,true));
+ doors[0].room=1;doors[0].otherRoom=0;
+ check(cathedral::thresholdMasonry(world,doors,1)); // Either direction.
+ doors[0].otherWall=42;
+ check(!cathedral::thresholdMasonry(world,doors,1));
+ doors[0].otherWall=0;
+ world.rooms[1].walls[0].a.x=8;
+ check(!cathedral::thresholdMasonry(world,doors,1)); // Valid indices, wrong geometry.
+ world.rooms[1].walls[0].a={0,0};world.rooms[1].walls[0].b={0,0};
+ check(!cathedral::thresholdMasonry(world,doors,1)); // Collapsed edge.
+ world.rooms[1].walls[0].a.x=std::numeric_limits<double>::quiet_NaN();
+ check(!cathedral::thresholdMasonry(world,doors,1));
+}

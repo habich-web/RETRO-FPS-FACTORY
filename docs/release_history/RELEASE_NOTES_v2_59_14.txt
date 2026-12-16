@@ -1,0 +1,6 @@
+v2.59.14 - geometry provenance and crash guard
+- Trace architecture wallQuad geometry with exact owning wall indices.
+- Validate reciprocal door neighbor index before access; invalid data no longer crashes.
+- Analyze real wall surface CSV with tools/analyze_wall_surfaces.py, ranking distinct large surfaces.
+- Mandatory unit tests for CSV deduplication, malformed values, ownership, and neighbor safety.
+- No claim of white slab or ceiling visual fix; Windows gameplay unverified.

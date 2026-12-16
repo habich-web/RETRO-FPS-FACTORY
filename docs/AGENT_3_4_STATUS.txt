@@ -1,0 +1,1 @@
+Agent 3.4 preview: optional unattended Ubuntu installation attempt added. VM installation and four agents NOT verified. Existing VM never overwritten automatically.

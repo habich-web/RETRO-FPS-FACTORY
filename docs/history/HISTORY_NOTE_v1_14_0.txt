@@ -1,0 +1,1 @@
+v1.14.0: vault eligibility diagnostics in --validate, launcher version correction, regression and package audit. No rendering claims without gameplay verification.

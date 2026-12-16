@@ -1,0 +1,18 @@
+RETRO FPS FACTORY v2.519.0 — TIMEOUT CHANGE SALVAGE
+
+On Codex timeout (exit 124), the runner now examines actual Git change scope.
+If meaningful changes exist and at least 90 seconds remain in a 5-minute session,
+the runner attempts the same Windows compilation, baseline-aware regression
+checks and Git checkpoint required for normally completed Codex attempts.
+Timed-out changes are NEVER accepted based on Codex's own PASS output.
+
+When no changes exist, the agent failed for another reason, scope exceeds 30
+files, or insufficient time remains, the previous rollback/recovery policy
+remains. Recovery is NOT automatically reapplied. Existing project source,
+launchers, gameplay, and prior task tracking are retained.
+
+SECURITY: unrestricted Codex has Windows-user privileges. Local temp/cache
+redirection does not create a sandbox. Antivirus remains enabled.
+
+TESTED: Python syntax, scheduler decisions, ZIP integrity.
+NOT VERIFIED: live Windows Codex, MSVC build, game runtime and exact deadlines.

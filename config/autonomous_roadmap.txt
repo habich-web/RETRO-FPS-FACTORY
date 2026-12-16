@@ -1,0 +1,18 @@
+# Reviewed continuation queue for RETRO FPS FACTORY. One independently verified commit per task.
+# Never remove completed entries: their exact text is used for Git-based deduplication.
+Repair the seven historical cathedral FAST_DEV failures by replacing obsolete source-text assertions with behavior-grounded tests, without weakening genuine geometry invariants.
+Add a deterministic portal-opening regression harness across multiple procedural seeds that detects oversized openings and obstructed walkable clearance.
+Reduce repeated immediate-mode OpenGL submissions in cathedral walls using geometry batching that preserves texture binding, shading, and draw order.
+Reduce repeated immediate-mode OpenGL submissions in vault and roof geometry while preserving diagnostic F8 and F9 modes.
+Implement visibility culling for distant cathedral ornaments with camera-distance thresholds and reproducible regression tests.
+Add roof-wall seam continuity checks for cathedral room transitions, and repair demonstrated exposed gaps.
+Fix Gothic vault support endpoints so columns, arches and roof ribs connect to their owning structural surfaces.
+Investigate and correct mismatched green and white surfaces beyond cathedral door openings using surface-owner diagnostics.
+Improve procedural Gothic window surrounds, tracery, and masonry variation while preserving portal clearance and draw performance.
+Add performance regression comparison tooling for frame time, OpenGL submissions and primitive counts across repeatable seeds.
+Introduce a procedural material cache lifecycle test that validates cache invalidation after map regeneration and seed changes.
+Improve cathedral lighting fixtures and material shading using existing renderer capabilities without increasing submissions excessively.
+Add automated door collision and animation tests for decorated cathedral walls across repeatable procedural seeds.
+Audit architectural ownership and render ordering around roof openings, vaults and door headers with targeted regression tests.
+Improve enemy and pickup sprite placement and occlusion in cathedral corridors while preserving original enemy names.
+Improve procedural map variety while preserving the largest-cathedral diagnostic seed and reproducible captures.

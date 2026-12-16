@@ -1,0 +1,1 @@
+v2.297.0: Prevent cathedral doorway floor overlays from exceeding computed corridor clearance. Reject thresholds when the safe depth is below 0.25 instead of forcing an unsafe minimum. Correct stale VERSION metadata.

@@ -1,0 +1,3 @@
+# v2.334.0 — Mixed Gothic vaulted/flat-roof upper-wall infill
+
+Captures identify full-height unpaired edges at rooms 27→29, 39→41, 50→52. The shared-vault renderer skipped a non-vault neighbor. This release constructs two-sided, segmented upper-wall masonry between the real curved vault boundary and the neighboring Gothic room's flat ceiling, only for reciprocal indoor Gothic full-height portals. Checks both rooms' floors at endpoints and midpoint, preserves 2.35 m passage clearance, rejects roof crossing segments, and logs MIXED_ROOF_UPPER_WALL patches. This is a substantive targeted geometry change; Windows compile and visible correctness still require capture.

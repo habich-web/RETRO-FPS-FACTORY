@@ -1,0 +1,7 @@
+# Agent 3.6.0 — isolated four-agent development (experimental)
+
+From `START_FOUR_AGENTS.bat`, select option 5 and explicitly type `RUN` to authorize source transfer and execution. The existing VM and Codex authentication are reused. Three coding roles run **sequentially** inside the Ubuntu VM, followed by an independent read-only-instruction reviewer. Each role is capped at 30 minutes. A Git baseline and per-role commits are recorded in the guest; test and Codex logs are included in the result archive.
+
+**Safety:** no VirtualBox shared folders, no Windows-side Codex execution, no overwrite of Windows source. The source archive is filtered to exclude Git metadata, `.env`, `.ssh`, caches, build outputs, and `node_modules`. Review the downloaded archive and reports before applying changes. The runner may still encounter code execution or package access restrictions inside the guest; review Codex tool permissions before using with sensitive source. Guest session folders are retained.
+
+**Limitations:** This is a first implementation, not a verified autonomous four-agent production system. Windows PowerShell/SSH, Codex execution, source upload, actual build and game graphics have not been tested in this environment. Three coding agents run sequentially, not concurrently, to avoid unsafe shared edits. Review is a separate Codex invocation, not a guarantee of correctness. No Windows build or FPS benchmark is claimed. Source transfer can be large; ensure adequate VM disk space.

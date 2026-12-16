@@ -1,0 +1,3 @@
+# Architecture vertex provenance (v2.59.6)
+
+This is diagnostic instrumentation, **not a visual fix**. On Windows set `RETRO_FPS_ARCH_TRACE=1` before starting the game, then run a cathedral scene. On exit inspect `reports/sector_architecture_vertices.csv`. Each row records the room and actual x,y,z passed to the OpenGL vertex submission helper during the cathedral decoration pass. The trace is capped at 1,500,000 vertices, disabled by default and is not a full triangle mesh or a proof of portal obstruction. Some direct `glVertex3d` calls bypass the helper and are not included. Do not claim the slab is fixed until provenance is compared with the actual offending surface and verified in a Windows capture.

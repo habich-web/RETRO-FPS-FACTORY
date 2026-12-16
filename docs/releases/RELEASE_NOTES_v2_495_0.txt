@@ -1,0 +1,7 @@
+RETRO FPS FACTORY 2.495.0
+Renderer hot-path improvements:
+- Roof visibility queries bypassed for non-owned distant corridor tiles.
+- Upper-floor solid walls sample each cardinal neighbor once, not twice.
+- Expensive procedural point-light samples skipped for walls without visible base backing and for geometry-probe mode.
+- Existing cathedral geometry, roof ownership and diagnostic modes retained.
+Windows compilation and FPS changes are not verified in this environment.

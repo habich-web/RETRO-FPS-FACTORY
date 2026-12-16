@@ -1,0 +1,4 @@
+v2.59.17 - Portal-aware geometry candidate ranking.
+Prioritizes full-height portal surfaces over unrelated exterior walls.
+Reports possible portal obstructions and handles malformed neighbor values.
+DIAGNOSTIC ONLY: no claim of a visual fix or Windows runtime verification.

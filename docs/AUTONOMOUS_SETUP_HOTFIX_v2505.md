@@ -1,0 +1,1 @@
+v2.505.0: Create setup log before checking prerequisites or winget. Preserve logs when winget is missing or installation is declined. Display full log path and clarify menu D vs option 6. Windows runtime unverified.

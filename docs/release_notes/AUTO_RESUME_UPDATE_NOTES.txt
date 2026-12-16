@@ -1,0 +1,5 @@
+Merged automatic Codex usage-limit pause and resume into the latest uploaded engine.
+Existing source, .git history, roadmap and task progress are preserved byte-for-byte.
+When usage is exhausted, the agent waits until the indicated retry time plus margin,
+or 30 minutes if the time is not provided. STOP_AGENT.bat remains usable during pause.
+Windows execution not verified. Keep your existing working folder as a backup.

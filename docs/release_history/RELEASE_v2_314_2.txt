@@ -1,0 +1,1 @@
+v2.314.2: Restore generator/building_blueprint.py omitted by earlier package cleanup. Add real procedural generator smoke regression. Windows native compilation already confirmed by user for v2.314.1; not rerun here.

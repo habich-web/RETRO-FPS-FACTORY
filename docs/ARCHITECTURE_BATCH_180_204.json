@@ -1,0 +1,32 @@
+{
+  "baseline": "2.59.179",
+  "release": "2.59.204",
+  "steps": {
+    "2.59.180": "180: start menu release identity",
+    "2.59.181": "181: stronger cathedral canopy silhouette",
+    "2.59.182": "182: crown remains below ceiling plane",
+    "2.59.183": "183: more defined vault shoulders",
+    "2.59.184": "184: stronger four-way groin profile",
+    "2.59.185": "185: reduce overly dark roof edges",
+    "2.59.186": "186: warm roof stone facets",
+    "2.59.187": "187: balanced roof green channel",
+    "2.59.188": "188: blue roof highlights",
+    "2.59.189": "189: contrasting mortar courses",
+    "2.59.190": "190: stronger roof perimeter bearing line",
+    "2.59.191": "191: roof rib contrast",
+    "2.59.192": "192: stone rib highlight",
+    "2.59.193": "193: roof rib shadow relief",
+    "2.59.194": "194: roof central ornament emphasis",
+    "2.59.195": "195: adaptive vault visible stone tint",
+    "2.59.196": "196: adaptive vault curvature tessellation",
+    "2.59.197": "197: vault boss readable edge",
+    "2.59.198": "198: wider readable stone courses",
+    "2.59.199": "199: stronger curved mortar joints",
+    "2.59.200": "200: detailed roof-pass audit tool",
+    "2.59.201": "201: honest build phase metadata",
+    "2.59.202": "202: architecture batch regression tests",
+    "2.59.203": "203: documented architecture and verification limits",
+    "2.59.204": "204: executable identity and one-click verification"
+  },
+  "verification": "Windows build and visual evidence pending"
+}

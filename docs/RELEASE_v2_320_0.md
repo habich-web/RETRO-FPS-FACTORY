@@ -1,0 +1,2 @@
+# v2.320.0 — Gothic springer masonry
+Adds tapered, roof-profile-following springer stones to both ends of full-height portals. Each bracket extends at most 0.38 metres along the portal edge and tapers from 0.30 metres to zero depth; six subdivisions follow the curved roof. Per-endpoint floor clearance is 2.35 metres. Existing segmented voussoirs and fascia remain. Does not bridge the passage or claim to close the larger dark gaps. Windows compilation and visual results still require verification.

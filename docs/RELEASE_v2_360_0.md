@@ -1,0 +1,3 @@
+# v2.360.0 — Portal-step aperture ceiling guard
+
+The flat-to-flat upper masonry renderer now rejects a physically inconsistent portal envelope whose positive lintel or sill lies above the lower adjacent ceiling. Previously the geometry path only required a reciprocal aperture match, so an invalid pair could create a large ceiling-step cap overlapping the doorway. Full-height sentinel lintels remain valid. A diagnostic records rejected edges. This targeted guard is not evidence that the photographed dark openings or green surfaces are fixed. Windows compilation and gameplay appearance remain unverified.

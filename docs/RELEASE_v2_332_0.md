@@ -1,0 +1,3 @@
+# v2.332.0 — Remove runaway double tessellation in upper-wall transitions
+
+v2.331 mistakenly applied full boundary length to the subdivision of each of the existing 16–96 joint segments. This created up to 4,608 patches per boundary, explaining the unexpectedly huge counts in the Windows capture and potentially adding coplanar overlap. Keep the original bounded outer sampling and subdivide each local segment only once when midpoint curvature exceeds 1.2 cm. This caps geometry at 192 patches per boundary without removing the sampled curved roof profile, clipping or clearance checks. This corrects a confirmed source-level tessellation bug, not a verified visual fix.

@@ -1,0 +1,163 @@
+#include "cathedral_geometry.hpp"
+#include "sector_world.hpp"
+#include "architectural_visibility.hpp"
+#include <cstdio>
+#include <cstdlib>
+#include <limits>
+#include <string>
+#include <array>
+using std::size_t;
+void check(bool ok,const char* message){if(!ok){std::fprintf(stderr,"FAIL: %s\n",message);std::exit(1);}}
+bool near(double a,double b){return std::abs(a-b)<1e-8;}
+// OWNERS
+struct Vertex {double x,y,z,u,v;};
+std::vector<Vertex> vertices;
+bool textured=false; int texture=0; double tu=0,tv=0;
+constexpr int GL_TEXTURE_2D=1, GL_QUADS=2;
+void glEnable(int){textured=true;}
+void glBindTexture(int,int id){texture=id;}
+void glBegin(int){}
+void glColor3f(float,float,float){}
+void auditedBegin(int){}
+void auditedEnd(){}
+void glTexCoord2d(double u,double v){tu=u;tv=v;}
+void litWallVertex(sector::V,double,float,float,float){}
+void v(sector::V p,double z){check(textured&&texture==17,"canopy must use stone atlas with texturing enabled");vertices.push_back({p.x,p.y,z,tu,tv});}
+void mesh(double minX,double maxX,double minY,double maxY,const sector::Room& r){
+ struct {int basalt=17,ceiling=23;} art;
+ const double sx=maxX-minX,sy=maxY-minY;
+ // MESH
+}
+struct Box {double x0,z0,y0,x1,z1,y1;};
+std::vector<Box> boxes;
+void emitArchitecturalTexturedBox(double x0,double z0,double y0,double x1,double z1,double y1){
+ check(textured&&texture==31,"molding emitted in textured material batch");
+ check(x1>x0&&y1>y0&&z1>z0,"positive molding volume");
+ check(z0>=.97&&z1<=1.01,"molding stays overhead, outside doorway");
+ boxes.push_back({x0,z0,y0,x1,z1,y1});
+}
+void molding(int mask,int owner,bool outside,double distanceSquared,bool visible=true,bool preserveAllOrnaments=false){
+ int x=1,y=1,roofWidth=3,roofHeight=3,roofOwner=owner,material=0;
+ float sectorLight=1; int materialTextures[]={0,0,31};
+ bool ornamentalTilePotentiallyVisible=visible;
+ std::array<int,9> resolvedRoof;resolvedRoof.fill(9);
+ if(mask&1)resolvedRoof[3]=0;if(mask&2)resolvedRoof[5]=0;
+ if(mask&4)resolvedRoof[1]=0;if(mask&8)resolvedRoof[7]=0;
+ int w=0;auto outdoor=[&](int,int,int){return outside;};
+ ArchitecturalDetailView detailView(std::tan(75.0*3.141592653589793/360.0),16.0/9.0,0.0);
+ auto ornamentVisible=[&](CathedralOrnament ornament){return detailView.ornamentVisible(ornament,2,0,distanceSquared,preserveAllOrnaments) && ornamentalTilePotentiallyVisible;};
+ // MOLDING
+ }
+}
+void glDisable(int){textured=false;}
+struct OrderedArchitectureBatch {};
+struct WallAuditScope {WallAuditScope(int,int,int,const char*){}};
+bool isDoorWall(int,size_t wi,const std::vector<int>& doors){return std::find(doors.begin(),doors.end(),int(wi))!=doors.end();}
+int facade(const sector::Room& r,bool tall,const std::vector<int>& doors){
+ int index=0,count=0;
+ if(tall){
+ // TALL
+ ++count;
+ }}
+ }else{
+ // LEGACY
+ ++count;
+ }}
+ }
+ return count;
+}
+sector::Room room(){sector::Room r;r.kind=72;r.ceil=12;r.walls={{{0,0},{12,0}},{{12,0},{12,10}},{{12,10},{0,10}},{{0,10},{0,0}}};return r;}
+void supports(){
+ using namespace cathedral;
+ check(continuousBearing(bearingInset,pierHalfDepth,impostInset,capitalHalfDepth),"wall supports overlap the backing and rib feet");
+ check(!continuousBearing(.18,.15,.30,.22),"detached shaft regression rejected");
+ check(!continuousBearing(.10,.15,.40,.22),"disconnected rib foot rejected");
+ check(!continuousBearing(.15,.15,.22,.22),"contact without overlap rejected");
+ for(double length:{4.8,6.,12.,18.,30.}){
+  auto layout=bays(length);
+  for(int i=0;i<layout.count;++i){
+   check(layout.center(i)>layout.boundary(i)&&layout.center(i)<layout.boundary(i+1),"arch centered between supports");
+   for(int side:{-1,1})for(int k=0;k<7;++k){
+    auto a=archStone(length/layout.count*.3,3,5,side,k);
+    check(a.z1>a.z0&&std::abs(a.x1)<std::abs(a.x0),"voussoirs ascend toward apex");
+    if(k<6){auto b=archStone(length/layout.count*.3,3,5,side,k+1);check(near(a.x1,b.x0)&&near(a.z1,b.z0),"adjacent arch stones meet continuously");}
+   }
+  }
+ }
+}
+void ownership(){
+ for(double height:{5.99,6.,7.99,8.,12.})for(int kind:{0,72,73})for(bool outside:{false,true}){
+  auto r=room();r.ceil=height;r.kind=kind;r.outdoor=outside;
+  bool eligible=!outside&&(kind==72||kind==73);
+  check(facade(r,true,{})==(eligible&&height>=8?4:0),"tall facade owns only monumental heights");
+  check(facade(r,false,{})==(eligible&&height>=6&&height<8?4:0),"legacy arcade never overlaps tall facade");
+  r.walls[0].neighbor=1;
+  int expected=eligible&&height>=8?2:0;
+  check(facade(r,true,{1})==expected,"portal and moving door excluded from facade");
+  check(facade(r,false,{1})==(eligible&&height>=6&&height<8?2:0),"portal and door excluded from legacy arcade");
+ }
+ auto r=room();check(roomHasVaultCanopy(r)&&!roomUsesAdaptiveVault(r),"one rectangular vault owner");
+ for(int kind: {0,71,72,73,74,79})for(bool outside:{false,true}){
+  r=room();r.kind=kind;r.outdoor=outside;
+  check(!(roomHasVaultCanopy(r)&&roomUsesAdaptiveVault(r)),"ceiling owners mutually exclusive");
+  if(outside||kind<72)check(!roomHasVaultCanopy(r)&&!roomUsesAdaptiveVault(r),"ordinary/outdoor rooms have no cathedral owner");
+ }
+ r=room();r.walls[1].a.x=11;check(!roomHasVaultCanopy(r),"broken rectangle rejected");
+ r=room();r.ceil=6.49;check(!roomHasVaultCanopy(r),"low room retains ceiling");
+ r=room();r.walls[0].a.x=std::numeric_limits<double>::quiet_NaN();check(!roomHasVaultCanopy(r)&&!roomUsesAdaptiveVault(r),"invalid room never suppresses planar fallback");
+}
+void profile(){
+ for(double h:{6.5,8.,12.,24.}){
+  auto p=cathedral::profile(h,0);
+  check(near(p.elevation(0,0),h-.32),"crown stays below ceiling");
+  check(p.spring>1.8,"vault preserves player headroom");
+  for(int i=0;i<=100;++i){double t=i/100.;
+   check(near(p.elevation(-t,.3),p.elevation(t,.3)),"symmetric pointed profile");
+   check(near(p.elevation(1,t),p.spring)&&near(p.elevation(t,1),p.spring),"all four boundaries seal at springline");
+   if(i<100)check(p.elevation(t,0)>p.elevation(t+.01,0),"strictly rising halves meet at apex");
+  }
+ }
+}
+void canopy(){
+ for(double floor:{0.,3.})for(double height:{6.5,12.,24.})for(double width:{5.,12.,19.}){
+ vertices.clear();textured=false;texture=0;
+ auto r=room();r.floor=floor;r.ceil=floor+height;
+ const double minX=-3.,maxX=minX+width,minY=2.,maxY=12.;
+ mesh(minX,maxX,minY,maxY,r);
+ check(!vertices.empty()&&vertices.size()%4==0,"complete canopy quads");
+ double area=0;auto p=cathedral::profile(r.ceil,r.floor);
+ for(size_t i=0;i<vertices.size();i+=4){
+  auto a=vertices[i],b=vertices[i+1],c=vertices[i+2],d=vertices[i+3];
+  check(near(a.x,d.x)&&near(b.x,c.x)&&near(a.y,b.y)&&near(c.y,d.y),"rectangular tessellation cells");
+  check(b.x>a.x&&d.y>a.y,"consistent nondegenerate winding");area+=(b.x-a.x)*(d.y-a.y);
+  for(size_t j=i;j<i+4;++j){auto q=vertices[j];
+   check(q.x>=minX&&q.x<=maxX&&q.y>=minY&&q.y<=maxY,"mesh stays inside room");
+   check(near(q.z,p.elevation((q.x-minX)/width*2-1,(q.y-minY)/10*2-1)),"mesh follows shared vault profile");
+   check(near(q.u,(q.x-minX)/width*6)&&near(q.v,(q.y-minY)/10*6),"continuous stone UV coordinates");
+  }
+ }
+ check(near(area,width*10),"single canopy covers entire room footprint exactly once");
+ for(size_t i=0;i<vertices.size();i+=4)for(size_t j=i+4;j<vertices.size();j+=4){
+  auto a=vertices[i],b=vertices[i+2],c=vertices[j],d=vertices[j+2];
+  check(std::min(b.x,d.x)<=std::max(a.x,c.x)+1e-9||std::min(b.y,d.y)<=std::max(a.y,c.y)+1e-9,"canopy cells never overlap");
+ }
+ }
+}
+void trim(){
+ for(int mask=0;mask<16;++mask){boxes.clear();molding(mask,9,false,4);
+  check(boxes.empty()==(mask==0),"only corridor-facing roof edges emit molding");
+  for(auto b:boxes)check(b.x0>=1&&b.x1<=2&&b.y0>=1&&b.y1<=2,"molding contained in owning tile");
+  for(size_t i=0;i<boxes.size();++i)for(size_t j=i+1;j<boxes.size();++j){auto a=boxes[i],b=boxes[j];
+   // Scoring is intentionally embedded in its backing stone. Corner
+   // ownership applies to stones in the same course, not that relief.
+   if(!near(a.z0,b.z0)||!near(a.z1,b.z1))continue;
+   check(std::min(a.x1,b.x1)<=std::max(a.x0,b.x0)+1e-9||std::min(a.y1,b.y1)<=std::max(a.y0,b.y0)+1e-9||std::min(a.z1,b.z1)<=std::max(a.z0,b.z0)+1e-9,"molding corners have no overlapping solid volumes");
+  }
+ }
+ for(int mode=0;mode<4;++mode){boxes.clear();molding(15,mode==0?0:9,mode==1,mode==2?401:4,mode!=3);check(boxes.empty(),"ownership, outdoors, distance and visibility gate trim");}
+ boxes.clear();molding(15,9,false,401,true,true);check(!boxes.empty(),"full ornament mode preserves distant trim");
+}
+int main(int argc,char** argv){check(argc==2,"case required");std::string c=argv[1];
+ if(c=="molding")trim();else if(c=="profile")profile();else if(c=="ownership")ownership();else if(c=="mesh")canopy();else if(c=="supports")supports();else check(false,"unknown case");
+ std::printf("PASS cathedral behavior: %s\n",argv[1]);
+}

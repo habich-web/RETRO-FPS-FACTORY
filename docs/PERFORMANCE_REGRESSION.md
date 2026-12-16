@@ -1,0 +1,52 @@
+# Renderer performance regression comparison
+
+Build the Release `retro_fps_sector_demo` target. Record a baseline before the
+change, then record the candidate on the same machine, GPU/driver, display and
+power settings, with other GPU workloads closed:
+
+```powershell
+python tools/performance_regression.py record --exe dist/RetroFPS/retro_fps_sector_demo.exe --seeds 1 42 12345 --out reports/perf_baseline.json
+# Rebuild the candidate, then repeat the identical command:
+python tools/performance_regression.py record --exe dist/RetroFPS/retro_fps_sector_demo.exe --seeds 1 42 12345 --out reports/perf_candidate.json
+python tools/performance_regression.py compare reports/perf_baseline.json reports/perf_candidate.json --out reports/perf_comparison.json
+```
+
+For subsequent builds, collect and gate in one command using the baseline's seeds,
+frame count and repeats automatically:
+
+```powershell
+python tools/performance_regression.py check reports/perf_baseline.json --exe dist/RetroFPS/retro_fps_sector_demo.exe --candidate-out reports/perf_candidate.json --out reports/perf_comparison.json
+```
+
+`check` saves the candidate measurements even when comparison fails, and returns
+the same exit codes and accepts the same percentage thresholds as `compare`.
+The baseline, candidate output and comparison output paths must differ. Unsupported
+workloads, invalid report metadata and noncanonical or out-of-range seeds are
+errors, including when both input reports contain the same invalid values.
+
+Each seed runs three times in fresh processes. Each run warms up for 60 frames,
+then measures 360 frames rotating once from the initial spawn. Input and simulation
+are bypassed; animation is fixed at zero. The benchmark renders at the actual
+1280x720 window pixel size with VSync disabled. Avoid interacting with its window.
+The JSON retains all run averages and uses their median for each seed/metric.
+`--frames`, `--repeats` and `--timeout` customize collection; use identical settings
+for both reports. Failed processes, missing or malformed samples fail collection.
+
+Comparison exits 0 on pass, 1 on regression, 2 on errors/incompatible workloads.
+The default allowed increases are 10% for frame time, 0% for GL submissions and
+0% for architectural primitives. Override with `--frame-percent`,
+`--submission-percent` and `--primitive-percent`. Each seed is gated independently.
+Reports must have matching seeds, viewport, frame count, repeats and workload.
+A zero baseline passes only when the candidate is also zero.
+
+Frame time measures CPU wall time around render and swap; it includes driver and
+swap overhead and is not GPU execution time (there is no forced GPU synchronization).
+GL submissions count immediate-mode begin/end batches. Architectural primitives
+count complete submitted quads/triangles in architecture scopes before GPU culling;
+they are not a count of all HUD/actor primitives or visible pixels. This workload
+covers spawn views across a complete yaw rotation, not moving gameplay or AI cost.
+Keep representative seeds in the suite and retain baseline JSON with the build
+revision and machine details in your CI artifacts. Diagnostic rendering environment
+variables and packaged game overrides must be identical between collections.
+
+Run tool tests with `python -m unittest discover -s tests -p test_performance_regression.py`.

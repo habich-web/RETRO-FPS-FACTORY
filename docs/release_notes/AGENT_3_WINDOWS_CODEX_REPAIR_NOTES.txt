@@ -1,0 +1,11 @@
+Agent 3.0 Windows Codex command repair
+
+Cause: multi_agent_coordinator.py used subprocess.run(["codex", ...])
+while Codex is installed as codex.cmd by npm on Windows. The worker
+launcher now resolves executables and routes .cmd/.bat through cmd.exe.
+The same helper handles the quality reviewer. Identical launch failures
+stop immediately instead of consuming eight waves.
+
+Validation: Python syntax and ZIP integrity only. Windows runtime NOT VERIFIED.
+The original source archive's Git checkpoints and reference images are retained.
+Do not overwrite your running folder; extract into a new directory and keep a backup.

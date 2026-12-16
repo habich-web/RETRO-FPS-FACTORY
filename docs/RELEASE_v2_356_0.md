@@ -1,0 +1,2 @@
+# v2.356.0 — Oversized cathedral wall envelope audit
+The v2.354 capture identified a 15.62 m wide and 15.85 m high wall. Instead of blindly clipping it (risking new holes), this release extends the wall-material ledger with edge length, sill/lintel, floor/ceiling elevations on both sides, and a large-wall candidate flag. `OVERSIZE_WALL_ENVELOPE` logs wall ownership and portal classification. This is a diagnostic update; no visual repair is claimed. A Windows capture is required to identify the wall in the actual scene.

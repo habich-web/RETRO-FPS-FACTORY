@@ -1,0 +1,2 @@
+# v2.321.0 — Gothic springer block articulation
+The six springer subdivisions previously shared all endpoints and identical stone color, making each bracket look like a continuous flat slab. Add inset mortar joints between blocks, alternate face tones, and evaluate roof/floor clearance at the *actual* inset endpoints. Preserve 2.35 m minimum endpoint headroom and original tapered 0.30 m depth. This is a visible detail improvement; the upper rectangular openings and green geometry remain unverified/unresolved. Windows compilation and gameplay still require a capture.

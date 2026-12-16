@@ -1,0 +1,16 @@
+{
+  "version": "0.1",
+  "seed": 303,
+  "size": 17,
+  "spawn": [
+    1.5,
+    1.5
+  ],
+  "exit": [
+    13,
+    1
+  ],
+  "path_length": 64,
+  "sha256": "29a268f2f45e76a3f6519a8fc1ff99655347c003a52706e5f52690c08d59582c",
+  "game_id": "retro-303-29a268f2"
+}

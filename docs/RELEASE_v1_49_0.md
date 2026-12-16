@@ -1,0 +1,2 @@
+# v1.49.0 — Cathedral facade separation
+The v1.47 clerestory and v1.48 arcade previously occupied overlapping vertical ranges. The renderer now places stained glass higher and arcade crowns lower. This is a targeted geometry-composition change, not a new lighting system or texture overhaul. Existing movement, world generation, and combat are unchanged. Windows compilation and in-game visual quality remain unverified.

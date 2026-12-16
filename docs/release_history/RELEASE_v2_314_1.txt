@@ -1,0 +1,1 @@
+v2.314.1: Fix MSVC C2039/C3861 on sector::len in cathedral roof skirt UV calculation. Replace with std::sqrt(sector::len2(...)); add regression tests. Windows compilation not verified.

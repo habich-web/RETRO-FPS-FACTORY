@@ -1,0 +1,1 @@
+v0.91.0: Correct vault/column intersection limits. Keep decorative springers and capitals below shared vault springline. Add numeric tests across 7 room heights. No intended collision/portal/gameplay changes.

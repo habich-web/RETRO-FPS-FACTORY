@@ -1,0 +1,1 @@
+v2.312.0: Geometry report now audits both ends of each portal, detecting sloped clearance and endpoint obstructions. Existing renderer behavior preserved. Windows runtime unverified.

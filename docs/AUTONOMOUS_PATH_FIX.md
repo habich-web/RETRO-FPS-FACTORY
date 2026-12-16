@@ -1,0 +1,1 @@
+v2.508.0: Fix first-run false missing Git/Codex after installation by resolving Windows standard installation paths and invoking codex.cmd through cmd.exe. Installation itself unchanged. Windows runtime unverified.

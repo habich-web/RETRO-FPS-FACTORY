@@ -1,0 +1,2 @@
+# v2.367.0 — Sloped-floor portal seam clearance
+Roof spandrel protection previously used each room's base floor rather than its local sloped floor and inferred full-height openings from a generic height threshold. This release samples both floors at each seam midpoint, explicitly interprets reciprocal full-height lintel sentinels, and rejects nonfinite or collapsed seam bounds. The existing roof envelope, seam clipping, and Gothic materials remain. This is a source-level geometry correction; dark openings and green pixels remain unverified in Windows gameplay.

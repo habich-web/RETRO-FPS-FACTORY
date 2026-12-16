@@ -1,0 +1,10 @@
+v2.59.12 - portal fallback correctness and evidence reliability
+- Prevent full-height fallback walls from covering generated door-owned portals when clearance collapses.
+- Preserve sealing for impassable non-door portal boundaries.
+- Honor F9 backing diagnostic in collapsed portal path.
+- Fix stale hard-coded v2.59.6 version assertion.
+- Deduplicate repeated quality gate test entries.
+- Report individual multi-seed capture failures in the quality gate summary.
+- Add mandatory portal fallback regression.
+KNOWN UNRESOLVED: pale slabs, missing wall backing, ceiling gaps, unverified Windows rendering.
+Do not claim graphical repair without Windows runtime screenshots.

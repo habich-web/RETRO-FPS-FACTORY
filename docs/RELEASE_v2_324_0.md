@@ -1,0 +1,2 @@
+# v2.324.0 — Curved reciprocal vault seam fidelity
+A v2.323 roof seam was drawn as one straight quad between roof samples even where the real Gothic vault curved between them. That could introduce a visible straight cut across the curved ceiling. v2.324 samples the roof midpoint, rejects mismatched roofs there, splits sufficiently curved seams into two geometry patches, and rechecks clearance at every new endpoint. No additional decorative components or fabricated wall caps. Existing source and clean root retained. Windows build and visual quality unverified.

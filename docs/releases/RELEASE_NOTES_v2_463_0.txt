@@ -1,0 +1,1 @@
+v2.464.0: Distance-gated roof-edge fascia microgeometry (20-tile radius). Near-field roof details remain unchanged. Distant roof backing, structural geometry, collision and doorways remain unchanged. Performance benefit and Windows build remain unverified.

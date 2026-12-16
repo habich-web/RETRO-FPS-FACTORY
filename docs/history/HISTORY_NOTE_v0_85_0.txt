@@ -1,0 +1,1 @@
+v0.85: Align room light source positions with rendered fixtures and conform vault ribs to surface. Previous releases retained externally.

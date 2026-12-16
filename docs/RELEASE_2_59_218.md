@@ -1,0 +1,3 @@
+# v2.59.218 — Cathedral roof reconstruction
+
+Replaces four disconnected ceiling coffers with three long vaulted, image-textured masonry bays; adds continuous multi-layer bronze ribs, dark inset relief and nine keystone-like bosses; removes four competing diagonal X/V crossing strips and their center boss; strengthens remaining transverse ribs. All ceiling geometry samples the existing canopy elevation and stays inside existing room bounds. Preserves doorway/portal/collision topology and focused option-9 testing. This is a substantial renderer edit; visual success is unverified until Windows screenshot review.

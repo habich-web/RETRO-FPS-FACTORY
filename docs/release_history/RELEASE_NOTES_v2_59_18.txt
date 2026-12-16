@@ -1,0 +1,3 @@
+RETRO FPS FACTORY v2.59.18
+
+Added coincident portal-versus-solid wall overlap analysis to tools/analyze_wall_surfaces.py. This finds emitted wall quads with matching horizontal segments and overlapping vertical extents, a possible wall-ownership conflict. It does not prove that any wall crosses an actual door opening, because the audit does not contain aperture geometry. No renderer geometry was changed. Windows compilation and visual corrections are not verified.

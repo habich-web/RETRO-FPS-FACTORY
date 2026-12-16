@@ -1,0 +1,2 @@
+# v2.378.0 — Bounded-length Gothic portal masonry
+Actual C++ renderer update: the adaptive portal spandrel emitter now splits segments longer than 0.75 world units even if roof curvature is subtle, reduces roof deviation tolerance from 12 mm to 6 mm, and raises the bounded recursion depth from six to eight. It validates span finiteness and avoids zero-length recursion. This targets long quads spanning local roof features and preserves existing doorway clipping. It is not a verified fix for the photographed dark rectangles; Windows visual testing is still needed.

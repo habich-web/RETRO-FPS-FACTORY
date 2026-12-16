@@ -1,0 +1,8 @@
+Agent 3.6.4 - Windows ssh-agent automatic recovery
+
+- Detects stopped/disabled ssh-agent and offers one UAC-elevated service enable/start action.
+- Does not store any passphrase or key material.
+- If approval is declined or service setup fails, ordinary SSH remains available and development continues.
+- Caches only the dedicated retrofps_agent SSH key when service is operational.
+- Existing VM, source and guest sandbox choices are unchanged.
+- Static source/ZIP checks passed; Windows UAC, SSH and agent runtime require user-machine validation.

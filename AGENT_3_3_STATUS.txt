@@ -1,0 +1,4 @@
+AGENT 3.3: SAFE VM PROVISIONING PREVIEW
+VirtualBox detection/approved installation, ISO SHA256 check, isolated VM creation.
+NOT IMPLEMENTED: automatic Linux installation, guest Codex authentication, source synchronization, four-agent execution in VM.
+DO NOT CLAIM full one-click development is working. No host-side unrestricted fallback.

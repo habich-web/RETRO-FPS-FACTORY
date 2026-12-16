@@ -1,0 +1,1 @@
+Starting D -> 1/2/3/4 now automatically checks Codex authentication and launches interactive sign-in only if required. D -> 7 remains available for manual sign-in. No tokens are logged. Windows runtime not verified.

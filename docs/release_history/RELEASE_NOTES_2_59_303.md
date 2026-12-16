@@ -1,0 +1,3 @@
+# v2.59.303 — Mixed ceiling/vault transition closure
+
+The actual sector_demo renderer previously drew upper seam spandrels only when BOTH adjacent indoor rooms used Gothic vaults. A vault next to an ordinary flat ceiling therefore had no transition closure. The new code detects mixed roof ownership and draws a segmented upper spandrel from the vaulted boundary to the shared ceiling, bounded below by the vaulted roof springline so the passage below the roof remains open. Existing vault/vault transitions retain their original max-height logic; outdoor connections are excluded. No weapon/HUD changes. Source-level tests only; Windows screenshot verification is required before claiming the black rectangle is fixed.

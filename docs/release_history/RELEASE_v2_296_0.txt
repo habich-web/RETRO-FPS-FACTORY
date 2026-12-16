@@ -1,0 +1,1 @@
+v2.296.0: Atomic planar recovery preflight. Validate all fan wedges and floor/ceiling heights before submitting recovery triangles. Windows runtime unverified.

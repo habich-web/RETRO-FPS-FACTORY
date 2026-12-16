@@ -1,0 +1,2 @@
+RETRO FPS FACTORY v2.59.21
+Door aperture-aware diagnostic: records actual animated door opening bounds; compares wallQuad surfaces against the interior of those openings. No renderer behavior changed. Windows visual validation remains required.

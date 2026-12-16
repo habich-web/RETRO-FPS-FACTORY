@@ -1,0 +1,3 @@
+# v2.339.0 — Mixed-roof rendering-state isolation and spatial audit
+
+Windows captures confirm 24 generated wall patches at several vault/flat connections, but do not prove those patches are visible. This release explicitly enables texturing and depth testing while submitting each mixed-roof patch, then restores the previous enable state. It also records the minimum and maximum Z of actually submitted patches, the material name, and whether texture/depth state needed restoring. This allows the next capture to distinguish misplaced geometry from renderer-state contamination. The green source and dark openings are not declared fixed. Windows native compilation and visual validation remain pending.

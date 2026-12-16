@@ -1,0 +1,2 @@
+RETRO FPS FACTORY v2.478.0
+Corrected palette-dependent architectural cache invalidation: a constant palette previously reused room-purpose/material results across frames, including when map tiles changed in-place. The cache now advances its palette epoch on every frame and on in-frame palette changes; overflow clears the dependent stamps. No visual quality or FPS improvement is claimed.

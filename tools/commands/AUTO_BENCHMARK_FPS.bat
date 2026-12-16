@@ -1,0 +1,26 @@
+@echo off
+setlocal EnableExtensions DisableDelayedExpansion
+cd /d "%~dp0\..\.."
+if not exist "reports" mkdir "reports"
+set "EXE=%CD%\dist\RetroFPS\retro_fps_sector_demo.exe"
+if not exist "%EXE%" (echo ERROR: Missing compiled cathedral game. & exit /b 1)
+for /f "usebackq delims=" %%V in ("VERSION") do set "EXPECTED_VERSION=%%V"
+"%EXE%" --version > "reports\fps_executable_identity.txt"
+findstr /X /C:"RETRO FPS FACTORY %EXPECTED_VERSION%" "reports\fps_executable_identity.txt" >nul
+if errorlevel 1 (echo ERROR: FPS executable version mismatch. & exit /b 1)
+rem Delete old results BEFORE the run: stale FPS evidence is never acceptable.
+if exist "reports\retro_fps_sector_fps.csv" del /q "reports\retro_fps_sector_fps.csv"
+if exist "dist\RetroFPS\retro_fps_sector_fps.csv" del /q "dist\RetroFPS\retro_fps_sector_fps.csv"
+echo Running unattended, fixed-seed, 30-second benchmark on the actual game...
+pushd "dist\RetroFPS"
+"%EXE%" --seed 18484 --benchmark-seconds 30 > "%CD%\..\..\reports\fps_benchmark_stdout.log" 2>&1
+set "BENCH_RC=%ERRORLEVEL%"
+if not "%BENCH_RC%"=="0" (popd & echo ERROR: Benchmark game exited with code %BENCH_RC%. & exit /b 1)
+if not exist "retro_fps_sector_fps.csv" (popd & echo ERROR: Benchmark did not produce FPS CSV. & exit /b 1)
+copy /Y "retro_fps_sector_fps.csv" "..\..\reports\retro_fps_sector_fps.csv" >nul
+if errorlevel 1 (popd & echo ERROR: Could not copy benchmark results. & exit /b 1)
+popd
+python "tools\verify_auto_fps.py" "reports\retro_fps_sector_fps.csv"
+if errorlevel 1 (echo ERROR: FPS report verification failed. & exit /b 1)
+echo PASS: Fresh benchmark CSV verified and ready for capture ZIP.
+exit /b 0

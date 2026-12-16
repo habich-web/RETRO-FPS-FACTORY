@@ -1,0 +1,1 @@
+v2.306.0: Adaptive cathedral roof ownership now rejects collinear overlapping edges and nonadjacent touching edges, in addition to proper intersections. Prevents malformed roof topology from suppressing planar ceilings. Windows gameplay not yet verified.

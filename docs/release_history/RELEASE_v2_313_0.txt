@@ -1,0 +1,1 @@
+v2.313.0: Geometry audit samples nine positions across every portal, detecting intermediate floor obstructions and reporting minimum and maximum headroom. Does not change gameplay rendering. Windows runtime not verified.

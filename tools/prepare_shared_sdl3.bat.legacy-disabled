@@ -1,0 +1,32 @@
+@echo off
+rem Builds a shared, version-pinned SDL3 SDK only when absent.
+rem Do not delete or overwrite an existing working SDK.
+setlocal EnableExtensions
+set "SDL_SOURCE=%RFF_SHARED_DEPS%\sdl3-fetch\sdl3-src"
+set "SDL_BUILD=%RFF_SHARED_DEPS%\sdl3-fetch\sdl3-build-standalone-%RFF_COMPILER_KEY%-x64"
+if not exist "%SDL_SOURCE%\CMakeLists.txt" (
+  echo INFO: SDL3 sources absent; retrieving release archive via CMake FetchContent.
+  rem This tiny CMake project fetches the pinned SDL release to the shared source folder.
+  "%RFF_CMAKE%" -S "tools\sdl3_fetch" -B "%RFF_SHARED_DEPS%\sdl3-fetch\download-build" -DFETCHCONTENT_BASE_DIR="%RFF_SHARED_DEPS%\sdl3-fetch"
+  if errorlevel 1 exit /b 1
+)
+if not exist "%SDL_SOURCE%\CMakeLists.txt" (
+  echo ERROR: SDL3 source download did not create expected source directory.
+  exit /b 1
+)
+if defined RFF_GENERATOR (
+  "%RFF_CMAKE%" -S "%SDL_SOURCE%" -B "%SDL_BUILD%" -G "%RFF_GENERATOR%" -DCMAKE_C_COMPILER="%RFF_CC%" -DCMAKE_CXX_COMPILER="%RFF_CXX%" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="%RFF_SDL_PREFIX%" -DSDL_TESTS=OFF -DSDL_INSTALL=ON
+) else (
+  "%RFF_CMAKE%" -S "%SDL_SOURCE%" -B "%SDL_BUILD%" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="%RFF_SDL_PREFIX%" -DSDL_TESTS=OFF -DSDL_INSTALL=ON
+)
+if errorlevel 1 exit /b 1
+"%RFF_CMAKE%" --build "%SDL_BUILD%" --config Release --parallel
+if errorlevel 1 exit /b 1
+"%RFF_CMAKE%" --install "%SDL_BUILD%" --config Release
+if errorlevel 1 exit /b 1
+if not exist "%RFF_SDL_CONFIG%" (
+  echo ERROR: SDL3 install missing package config: "%RFF_SDL_CONFIG%"
+  exit /b 1
+)
+echo INFO: Shared SDL3 installed successfully.
+exit /b 0

@@ -1,0 +1,1 @@
+Agent 3.4.1: Existing VM installer now resolves the already-attached Ubuntu ISO or previous sibling release cache, verifies SHA256, and never automatically downloads a duplicate 3 GB ISO. Windows execution not verified. Keep previous engine folder until setup completes. No host agents enabled.

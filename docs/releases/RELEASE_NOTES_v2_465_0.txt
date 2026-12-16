@@ -1,0 +1,6 @@
+RETRO FPS FACTORY 2.465.0
+Wall etching visibility/LOD optimization:
+- Skip line-etching batches on solid tiles enclosed by four solid neighbors.
+- Skip fine line etching beyond 24 tiles in normal mode.
+- Preserve all near-field vertices/colors, core structural geometry and F8/F9 diagnostic bypass.
+- FPS gain and Windows compilation require verification on the user machine.
