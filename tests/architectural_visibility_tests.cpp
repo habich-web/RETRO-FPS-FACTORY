@@ -73,6 +73,20 @@ int main() {
    assert(view.ornamentVisible(CathedralOrnament::WallRelief,
                                forward,lateral,distance2));
   }
+ // Invalid camera geometry must not incorrectly enable extra detail.
+ const double qnan=std::numeric_limits<double>::quiet_NaN();
+ const double pinf=std::numeric_limits<double>::infinity();
+ for(double invalid : {qnan,pinf,-pinf}) {
+  assert(!view.potentiallyVisible(invalid,0,100));
+  assert(!view.potentiallyVisible(0,invalid,100));
+  assert(!view.potentiallyVisible(0,0,invalid));
+  assert(!overhead.potentiallyVisible(0,0,invalid));
+  assert(!view.etchingFaceVisible(invalid,400));
+  assert(!view.etchingFaceVisible(1,invalid));
+ }
+ assert(!view.potentiallyVisible(0,0,-1));
+ assert(view.etchingFaceVisible(qnan,400,true));
+ assert(view.ornamentVisible(CathedralOrnament::WallRelief,qnan,0,qnan,true));
  // Four outward normals for a tile [10,11] x [20,21]. A distant
  // camera west/east/north/south must retain precisely its facing side.
  for(int side=0;side<4;++side) {
