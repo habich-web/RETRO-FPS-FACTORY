@@ -27,7 +27,7 @@ def changed(a, b):
     return sum(abs(x-y) >= 8 for x, y in zip(a, b))/len(a)
 
 
-def gallery(folder):
+def gallery(folder, indices=range(0, 32, 8)):
     # Four headings per row, level above upward. Keep original BMPs for inspection.
     import zlib
     def chunk(tag, data):
@@ -37,7 +37,7 @@ def gallery(folder):
     pixels = bytearray()
     for pitch in (0, 32):
         frames = [(folder/f'pitch{pitch}.csv-{i}-normal.bmp').read_bytes()
-                  for i in range(0, 32, 8)]
+                  for i in indices]
         tiles = []
         for data in frames:
             offset = struct.unpack_from('<I', data, 10)[0]
@@ -61,42 +61,48 @@ def gallery(folder):
         +chunk(b'IDAT', zlib.compress(pixels))+chunk(b'IEND', b''))
 
 
-def main(exe, folder):
+def main(exe, folder, quick=False):
+    frames = 8 if quick else 32
+    indices = range(0, frames, frames//4)
     folder.mkdir(parents=True, exist_ok=False)
     results = []
     for pitch in (0, 32):
         path = folder / f'pitch{pitch}.csv'
         args = [exe, '--seed', '18484', '--cathedral-sweep', '--capture-pitch-deg',
-                str(pitch), '--regression-frames', '32', '--regression-csv', path]
+                str(pitch), '--regression-frames', str(frames), '--regression-csv', path]
+        if quick:
+            args.append('--quick-sweep')
         run = subprocess.run(args, capture_output=True, timeout=360)
         path.with_suffix('.log').write_bytes(run.stdout+run.stderr)
         print(run.stderr.decode(errors='replace'), flush=True)
         run.check_returncode()
         with path.open() as stream:
             rows = list(csv.DictReader(stream))
-        if [int(r['frame']) for r in rows] != [i for i in range(32) if i%8]:
+        if [int(r['frame']) for r in rows] != [i for i in range(frames) if i not in indices]:
             raise ValueError('Incomplete timing data')
-        median = statistics.median(float(r['frame_ms']) for r in rows)
+        median = None if quick else statistics.median(float(r['frame_ms']) for r in rows)
         with Path(str(path)+'.pairs').open() as stream:
             pairs = [list(map(int, row)) for row in csv.reader(stream)]
-        if [row[0] for row in pairs] != [0,8,16,24]:
+        if [row[0] for row in pairs] != list(indices):
             raise ValueError('Missing reference renders')
         views = []
-        for i in range(0, 32, 8):
+        for i in indices:
             a, b, c = [crop(Path(f'{path}-{i}-{name}.bmp'))
                        for name in ('normal', 'control', 'restored')]
-            _, fast, baseline, primitives, expected = pairs[i//8]
+            _, fast, baseline, primitives, expected = pairs[i//indices.step]
             same = (Path(f'{path}-{i}-normal.bmp').read_bytes() ==
                     Path(f'{path}-{i}-reference.bmp').read_bytes())
             delta, drift = changed(a, b), changed(a, c)
-            views.append(dict(yaw=i*360//32, identical=same, submissions=fast,
+            views.append(dict(yaw=i*360//frames, identical=same, submissions=fast,
                               reference_submissions=baseline, primitives=primitives,
                               reference_primitives=expected, changed=delta, drift=drift,
                               visible=delta >= .001 and drift <= delta*.1))
         results.append(dict(pitch=pitch, median_frame_ms=median, views=views))
+        if quick:
+            results[-1]['mode'] = 'quick-visual-only'
         print(results[-1], flush=True)
     (folder/'summary.json').write_text(json.dumps(results, indent=2))
-    gallery(folder)
+    gallery(folder, indices)
     if any(not v['identical'] or v['submissions'] > v['reference_submissions']
            or v['primitives'] != v['reference_primitives']
            for group in results for v in group['views']):
@@ -106,4 +112,6 @@ def main(exe, folder):
 
 
 if __name__ == '__main__':
-    main(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve())
+    if len(sys.argv) not in (3, 4) or sys.argv[3:] not in ([], ['--quick'], ['--full']):
+        raise SystemExit('Usage: cathedral_sweep.py EXE FOLDER [--quick|--full]')
+    main(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), sys.argv[3:] == ['--quick'])

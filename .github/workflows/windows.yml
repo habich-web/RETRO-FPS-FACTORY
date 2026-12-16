@@ -24,7 +24,7 @@ jobs:
       - name: Measure cathedral visibility
         env:
           SDL_AUDIO_DRIVER: dummy
-        run: python tools/cathedral_sweep.py build/Release/retro_fps_sector_demo.exe evidence
+        run: python tools/cathedral_sweep.py build/Release/retro_fps_sector_demo.exe evidence ${{ github.event_name == 'workflow_dispatch' && '--full' || '--quick' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -14,6 +14,7 @@
 #include "procedural_sprite.hpp"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_opengl.h>
+#include "cathedral_glass.hpp"
 #include <vector>
 #include <cstdint>
 #include <cmath>
@@ -1506,52 +1507,81 @@ void architecture(const sector::World& world,const sector::Room& r,size_t index,
  // the actual vault junction. Draw restrained stone-bound insets on SOLID
  // walls only; never alter portals, collision or ceiling mesh ownership.
  if(!r.outdoor && (r.kind==72 || r.kind==73) && r.ceil-r.floor>=8.0){
+  glDisable(GL_TEXTURE_2D);
+  const auto lancetCull=glIsEnabled(GL_CULL_FACE);
+  if(lancetCull)glDisable(GL_CULL_FACE);
   for(size_t wi=0;wi<r.walls.size();++wi){
    const auto& wall=r.walls[wi];
    WallAuditScope owner(static_cast<int>(index),static_cast<int>(wi),wall.neighbor,"gothic_lancet_331");
    if(wall.neighbor>=0 || isDoorWall(index,wi,doors))continue;
    const sector::V edge=wall.b-wall.a;
    const double length=std::sqrt(sector::len2(edge));
-   if(length<4.5)continue;
+   if(!std::isfinite(length)||length<4.5)continue;
    const sector::V along=edge*(1.0/length),inward=roomFacingNormal(r,edge);
-   const int bays=std::max(1,std::min(4,int(length/5.0)));
-  OrderedArchitectureBatch bayBatch;
+   const int bays=std::clamp(int(length/5.0),1,4);
+   OrderedArchitectureBatch bayBatch;
    for(int bi=0;bi<bays;++bi){
     const sector::V center=wall.a+edge*((bi+.5)/bays);
-    const double floor=r.floorAt(center),height=r.ceil-floor;
-    const double half=std::min(.52,length/(bays*4.0));
-    const double low=floor+height*.36,shoulder=floor+height*.69;
-    const double apex=std::min(r.ceil-.85,shoulder+height*.055);
-    const sector::V base=center+inward*.085;
-    const auto quad=[&](sector::V pos,double hw,double z0,double z1,float red,float green,float blue){
-     glColor3f(red,green,blue);bayBatch.begin(GL_QUADS);
-     v(pos-along*hw,z0);v(pos+along*hw,z0);
-     v(pos+along*hw,z1);v(pos-along*hw,z1);
+    const double half=std::min(.89,length/(bays*5.0));
+    const double floor=std::max(r.floorAt(center-along*(half+.26)),r.floorAt(center+along*(half+.26)));
+    const double height=r.ceil-floor;
+    if(!std::isfinite(height)||height<5.)continue;
+    const double low=floor+1.23,shoulder=floor+std::min(5.15,height*.61);
+    const double apex=shoulder+std::min(1.48,height*.22);
+    const auto pt=[&](double x,double depth){return center+along*x+inward*depth;};
+    const auto rect=[&](double x0,double x1,double bottom,double top,double depth){
+     v(pt(x0,depth),bottom);v(pt(x1,depth),bottom);
+     v(pt(x1,depth),top);v(pt(x0,depth),top);
     };
-    // Dark recessed lancet, shallow slate glazing, pointed stone surround.
-    quad(base,half,low,shoulder,.065f,.078f,.095f);
-    quad(base+inward*.012,half*.78,low+.12,shoulder-.08,.095f,.16f,.18f);
-    glColor3f(.065f,.078f,.095f);bayBatch.begin(GL_TRIANGLES);
-    v(base-along*half,shoulder);v(base+along*half,shoulder);v(base,apex);
-    glColor3f(.095f,.16f,.18f);bayBatch.begin(GL_TRIANGLES);
-    v(base-along*(half*.78)+inward*.012,shoulder-.08);
-    v(base+along*(half*.78)+inward*.012,shoulder-.08);
-    v(base+inward*.012,apex-.13);
-    const sector::V trim=center+inward*.12;
-    for(int side=-1;side<=1;side+=2){
-     quad(trim+along*(side*half),.065,low-.10,shoulder+.035,.34f,.35f,.36f);
-     const sector::V foot=trim+along*(side*half);
-     const sector::V tip=trim;
-     glColor3f(.34f,.35f,.36f);bayBatch.begin(GL_QUADS);
-     v(foot-along*.06,shoulder-.045);v(foot+along*.06,shoulder-.045);
-     v(tip+along*(side*.06),apex+.035);v(tip-along*(side*.06),apex+.035);
-
+    bayBatch.begin(GL_QUADS);
+    glColor3f(.047f,.057f,.084f);
+    rect(-half-.14,half+.14,low,shoulder,.045);
+    for(int row=0;row<5;++row){
+     cathedralGlassColor(bi,row);
+     rect(-half,half,low+(shoulder-low)*row/5.+.018,
+          low+(shoulder-low)*(row+1)/5.-.018,.072);
     }
-    quad(trim,half+.12,low-.16,low-.055,.36f,.37f,.38f);
-    // Slim stone mullion instead of high-contrast glowing stripes.
-    quad(trim+inward*.012,.042,low+.10,shoulder-.10,.29f,.30f,.31f);
+    glColor3f(.265f,.30f,.37f);
+    rect(-.043,.043,low,shoulder,.105);
+    for(int side : {-1,1}){
+     const double x=side*half;
+     // Deep jamb returns and separate courses over the dark mortar bed.
+     glColor3f(.18f,.19f,.24f);
+     v(pt(x,.06),low);v(pt(x,.205),low);
+     v(pt(x,.205),shoulder);v(pt(x,.06),shoulder);
+     for(int k=0;k<8;++k){
+      const float tone=(k%2)?.44f:.37f;
+      glColor3f(tone,tone+.023f,tone+.05f);
+      rect(std::min(x,x+side*.14),std::max(x,x+side*.14),
+           low+(shoulder-low)*k/8.,low+(shoulder-low)*(k+1)/8.-.012,.205);
+     }
+     // Matching inner and outer arcs meet at a common vertical joint.
+     const auto arcX=[&](double t,double width){return side*width*(1.-t*t);};
+     for(int k=0;k<6;++k){
+      const double t=k/6.,u=(k+1)/6.;
+      const double za=shoulder+(apex-shoulder)*t,zb=shoulder+(apex-shoulder)*u;
+      const double xa=arcX(t,half),xb=arcX(u,half);
+      cathedralGlassColor(bi,4);
+      if(k==5)bayBatch.begin(GL_TRIANGLES);
+      v(pt(0,.072),za);v(pt(xa,.072),za);v(pt(xb,.072),zb);
+      if(k!=5)v(pt(0,.072),zb);
+      bayBatch.begin(GL_QUADS);
+      glColor3f(.19f,.205f,.255f);
+      v(pt(xa,.072),za);v(pt(xb,.072),zb);v(pt(xb,.205),zb);v(pt(xa,.205),za);
+      const float tone=k==5?.61f:(k%2?.46f:.39f);
+      glColor3f(tone,tone+.015f,tone+.034f);
+      v(pt(xa,.205),za);v(pt(arcX(t,half+.14),.205),za+.20*t);
+      v(pt(arcX(u,half+.14),.205),zb+.20*u);v(pt(xb,.205),zb);
+     }
+    }
+    glColor3f(.42f,.44f,.50f);
+    rect(-half-.24,half+.24,low-.15,low,.245);
+    glColor3f(.61f,.63f,.67f);
+    v(pt(-half-.24,.02),low);v(pt(half+.24,.02),low);
+    v(pt(half+.24,.245),low);v(pt(-half-.24,.245),low);
    }
   }
+  if(lancetCull)glEnable(GL_CULL_FACE);
  }
  glEnable(GL_TEXTURE_2D);
  // v0.73: monumental cathedral pointed arches and localized wall illumination.
@@ -8382,10 +8412,11 @@ void drawControls(int width,int height,const sector::Game& game){
 }
 int main(int argc,char**argv){for(int i=1;i<argc;++i)if(std::string(argv[i])=="--version"){std::puts(sectorBuildIdentity);return 0;}uint32_t seed=std::random_device{}();bool validateOnly=false;std::string capturePath;std::string geometryReportPath;int captureCathedralRoom=-1;double captureYawDegrees=0.0;double capturePitchDegrees=0.0;int autoBenchmarkSeconds=0;for(int i=1;i<argc;++i)if(std::string(argv[i])=="--validate")validateOnly=true;for(int i=1;i<argc;++i)if(std::string(argv[i])=="--capture"&&i+1<argc)capturePath=argv[++i];for(int i=1;i<argc;++i)if(std::string(argv[i])=="--geometry-report"&&i+1<argc)geometryReportPath=argv[++i];for(int i=1;i<argc;++i)if(std::string(argv[i])=="--seed"&&i+1<argc)seed=(uint32_t)std::strtoul(argv[++i],nullptr,10);for(int i=1;i<argc;++i)if(std::string(argv[i])=="--capture-cathedral-room"&&i+1<argc)captureCathedralRoom=std::atoi(argv[++i]);for(int i=1;i<argc;++i)if(std::string(argv[i])=="--capture-yaw-deg"&&i+1<argc)captureYawDegrees=std::atof(argv[++i]);for(int i=1;i<argc;++i)if(std::string(argv[i])=="--capture-pitch-deg"&&i+1<argc)capturePitchDegrees=std::clamp(std::atof(argv[++i]),-68.0,68.0);for(int i=1;i<argc;++i)if(std::string(argv[i])=="--benchmark-seconds"&&i+1<argc)autoBenchmarkSeconds=std::clamp(std::atoi(argv[++i]),5,300);for(int i=1;i<argc;++i)if(std::string(argv[i])=="--game"&&i+1<argc)packageDir=argv[++i];
  // Fixed render workload: simulation stays at its seeded initial state.
- bool cathedralSweep=false;
+ bool cathedralSweep=false, quickSweep=false;
  int regressionFrames=0;std::string regressionCsv;
  for(int i=1;i<argc;++i){
   const std::string arg=argv[i];
+  if(arg=="--quick-sweep")quickSweep=true;
   if(arg=="--cathedral-sweep")cathedralSweep=true;
   if(arg=="--regression-frames" && i+1<argc){
    char* end=nullptr;const long n=std::strtol(argv[++i],&end,10);
@@ -8496,7 +8527,7 @@ if(regressionFrames>0){
  const double initialYaw=game.yaw;
  const double sweepPitch=cathedralSweep?capturePitchDegrees*3.14159265358979323846/180.:0.;
  if(cathedralSweep)std::fprintf(stderr,"Renderer: %s, GL %s\n",glGetString(GL_RENDERER),glGetString(GL_VERSION));
- for(int frame=-60;frame<regressionFrames;++frame){
+ for(int frame=(cathedralSweep && quickSweep ? -2 : -60);frame<regressionFrames;++frame){
   SDL_PumpEvents();
   const int pose=frame<0?0:frame;
   game.yaw=sector::wrappedYaw(initialYaw+6.283185307179586*double(pose)/regressionFrames);
