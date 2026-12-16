@@ -461,6 +461,7 @@ void auditedEnd(){if(primitiveAudit().enabled)primitiveAudit().end();countedEnd(
 // Stream consecutive independent primitives without sorting or buffering them.
 // Scope this inside the wall owner so audit attribution and stencil state never
 // cross a wall boundary. All texture/matrix/depth changes stay outside the scope.
+static bool referenceDraw=false; // Only enabled for untimed regression renders.
 class OrderedArchitectureBatch {
  GLenum mode_=0;
 public:
@@ -3937,6 +3938,14 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
        std::isfinite(adjacent.ceil);
     if(mixedRoofEligible){
      const int steps=std::clamp(int(std::ceil(edgeLength*6.0)),16,96);
+     GLboolean textureWasEnabled=0,depthWasEnabled=0,cullingWasEnabled=0,depthWriteWasEnabled=0;
+     bool mixedOpen=false;
+     auto restoreMixed=[&](){
+       if(!depthWriteWasEnabled)glDepthMask(GL_FALSE);
+       if(cullingWasEnabled)glEnable(GL_CULL_FACE);
+       if(!depthWasEnabled)glDisable(GL_DEPTH_TEST);
+       if(!textureWasEnabled)glDisable(GL_TEXTURE_2D);
+     };
      for(int k=0;k<steps;++k){
       const auto a=boundary.a+edge*(double(k)/steps);
       const auto b=boundary.a+edge*(double(k+1)/steps);
@@ -4024,10 +4033,11 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
        }
        // Explicitly establish the state required by this architectural
        // surface; neighboring renderer passes may have disabled textures.
-       const GLboolean textureWasEnabled=glIsEnabled(GL_TEXTURE_2D);
-       const GLboolean depthWasEnabled=glIsEnabled(GL_DEPTH_TEST);
-       const GLboolean cullingWasEnabled=glIsEnabled(GL_CULL_FACE);
-       GLboolean depthWriteWasEnabled=GL_TRUE;
+       if(!mixedOpen){
+       textureWasEnabled=glIsEnabled(GL_TEXTURE_2D);
+       depthWasEnabled=glIsEnabled(GL_DEPTH_TEST);
+       cullingWasEnabled=glIsEnabled(GL_CULL_FACE);
+
        glGetBooleanv(GL_DEPTH_WRITEMASK,&depthWriteWasEnabled);
        // Mixed-roof walls are two-sided physical masonry. Restore both
        // depth writes and face visibility even if a prior translucent or
@@ -4036,35 +4046,39 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
        if(!depthWriteWasEnabled){++mixedRoofDepthWriteDisabled;glDepthMask(GL_TRUE);}
        if(!textureWasEnabled){++mixedRoofTextureDisabled;glEnable(GL_TEXTURE_2D);}
        if(!depthWasEnabled){++mixedRoofDepthDisabled;glEnable(GL_DEPTH_TEST);}
+       glBindTexture(GL_TEXTURE_2D,art.basalt);
+       if(!referenceDraw){auditedBegin(GL_QUADS);mixedOpen=true;}
+       }
        // Keep stone courses continuous across the entire portal edge.
        // Previously each of 24 tiny patches restarted U at 0..1,
        // producing obvious vertical texture stripes and false seams.
        const double u0=std::sqrt(sector::len2(q0-boundary.a))*.5;
        const double u1=std::sqrt(sector::len2(q1-boundary.a))*.5;
-       glBindTexture(GL_TEXTURE_2D,art.basalt);
+
        glColor3f(.43f,.45f,.48f);
-       auditedBegin(GL_QUADS);
+       if(referenceDraw){auditedBegin(GL_QUADS);}
        glTexCoord2d(u0,bottom0*.5);v(q0,bottom0);
        glTexCoord2d(u1,bottom1*.5);v(q1,bottom1);
        glTexCoord2d(u1,top1*.5);v(q1,top1);
        glTexCoord2d(u0,top0*.5);v(q0,top0);
-       auditedEnd();
+       if(referenceDraw){auditedEnd();}
        glColor3f(.38f,.40f,.43f);
-       auditedBegin(GL_QUADS);
+       if(referenceDraw){auditedBegin(GL_QUADS);}
        glTexCoord2d(u0,top0*.5);v(q0,top0);
        glTexCoord2d(u1,top1*.5);v(q1,top1);
        glTexCoord2d(u1,bottom1*.5);v(q1,bottom1);
        glTexCoord2d(u0,bottom0*.5);v(q0,bottom0);
-       auditedEnd();
-       if(!depthWriteWasEnabled)glDepthMask(GL_FALSE);
-       if(cullingWasEnabled)glEnable(GL_CULL_FACE);
-       if(!depthWasEnabled)glDisable(GL_DEPTH_TEST);
-       if(!textureWasEnabled)glDisable(GL_TEXTURE_2D);
+       if(referenceDraw){auditedEnd();}
+       if(referenceDraw)restoreMixed();
+
+
+
        mixedRoofMinZ=std::min(mixedRoofMinZ,std::min(bottom0,bottom1));
        mixedRoofMaxZ=std::max(mixedRoofMaxZ,std::max(top0,top1));
        ++mixedRoofPatches;
       }
      }
+     if(mixedOpen){auditedEnd();restoreMixed();}
     }
     if(!outdoorPair)
      std::fprintf(stderr,
@@ -4111,6 +4125,12 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
    // Do not create a wall across a doorway: the infill occupies only the
    // space above the opening and between the two actual vault elevations.
    const int jointSteps=std::clamp(static_cast<int>(std::ceil(std::min(edgeLength,12.0)*8.0)),16,96);
+   OrderedArchitectureBatch jointBatch;
+   bool jointBound=false;
+   auto beginJoint=[&](){
+    if(referenceDraw || !jointBound){glBindTexture(GL_TEXTURE_2D,art.basalt);jointBound=true;}
+    if(!referenceDraw)jointBatch.begin(GL_QUADS);
+   };
    for(int j=0;j<jointSteps;++j){
     const auto a=boundary.a+(boundary.b-boundary.a)*(double(j)/jointSteps);
     const auto b=boundary.a+(boundary.b-boundary.a)*(double(j+1)/jointSteps);
@@ -4163,21 +4183,21 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
          heightB-floorB<=2.35+seamDepth){
        ++vaultLowClearanceSegments;continue;
       }
-      glBindTexture(GL_TEXTURE_2D,art.basalt);
+      beginJoint();
       glColor3f(.40f,.42f,.46f);
-      auditedBegin(GL_QUADS);
+       if(referenceDraw){auditedBegin(GL_QUADS);}
       glTexCoord2d(0,0);v(pointA,heightA-seamDepth);
       glTexCoord2d(1,0);v(pointB,heightB-seamDepth);
       glTexCoord2d(1,1);v(pointB,heightB+.012);
       glTexCoord2d(0,1);v(pointA,heightA+.012);
-      auditedEnd();
+       if(referenceDraw){auditedEnd();}
       glColor3f(.37f,.39f,.42f);
-      auditedBegin(GL_QUADS);
+       if(referenceDraw){auditedBegin(GL_QUADS);}
       glTexCoord2d(0,0);v(pointA,heightA+.012);
       glTexCoord2d(1,0);v(pointB,heightB+.012);
       glTexCoord2d(1,1);v(pointB,heightB-seamDepth);
       glTexCoord2d(0,1);v(pointA,heightA-seamDepth);
-      auditedEnd();
+       if(referenceDraw){auditedEnd();}
       ++sharedVaultJoints;
       ++vaultMatchingSeams;
      }
@@ -4278,21 +4298,21 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
      const double jointBottomB=jointIsPortal?std::max(boundary.lintel,jointLowB):jointLowB-.008;
      if(!std::isfinite(jointBottomA)||!std::isfinite(jointBottomB)||
         jointBottomA>=jointHighA+.018 || jointBottomB>=jointHighB+.018)continue;
-     glBindTexture(GL_TEXTURE_2D,art.basalt);
+      beginJoint();
      glColor3f(.52f,.53f,.56f);
-     auditedBegin(GL_QUADS);
+       if(referenceDraw){auditedBegin(GL_QUADS);}
      glTexCoord2d(0,0);v(jointA,jointBottomA);
      glTexCoord2d(1,0);v(jointB,jointBottomB);
      glTexCoord2d(1,1);v(jointB,jointHighB+.018);
      glTexCoord2d(0,1);v(jointA,jointHighA+.018);
-     auditedEnd();
+       if(referenceDraw){auditedEnd();}
      glColor3f(.46f,.47f,.50f);
-     auditedBegin(GL_QUADS);
+       if(referenceDraw){auditedBegin(GL_QUADS);}
      glTexCoord2d(0,0);v(jointA,jointHighA+.018);
      glTexCoord2d(1,0);v(jointB,jointHighB+.018);
      glTexCoord2d(1,1);v(jointB,jointBottomB);
      glTexCoord2d(0,1);v(jointA,jointBottomA);
-     auditedEnd();
+       if(referenceDraw){auditedEnd();}
      ++sharedVaultJoints;
      if(jointIsPortal && boundary.lintel<=0.0 &&
         std::max(jointHighA-jointLowA,jointHighB-jointLowB)>.50)
@@ -6290,10 +6310,10 @@ for(const auto& actor:game.actors){PrimitivePassScope actorPass("actor_sprite");
    // These pieces remain decorative (no collision topology changes).
    ArchitecturalCounterScope assemblyCounterScope;
    auto masonryBlock=[](double x,double y,double z0,double z1,double hx,double hy){
-     const GLboolean textured=glIsEnabled(GL_TEXTURE_2D);
-     glDisable(GL_TEXTURE_2D);
+
+
      const double x0=x-hx,x1=x+hx,y0=-y-hy,y1=-y+hy;
-     countedBegin(GL_QUADS);
+       if(referenceDraw){countedBegin(GL_QUADS);}
      glColor3f(.33f,.39f,.49f);
      countedVertex3d(x0,z0,y0);countedVertex3d(x1,z0,y0);countedVertex3d(x1,z1,y0);countedVertex3d(x0,z1,y0);
      glColor3f(.25f,.31f,.41f);
@@ -6304,8 +6324,8 @@ for(const auto& actor:game.actors){PrimitivePassScope actorPass("actor_sprite");
      countedVertex3d(x1,z0,y0);countedVertex3d(x1,z0,y1);countedVertex3d(x1,z1,y1);countedVertex3d(x1,z1,y0);
      glColor3f(.45f,.49f,.56f);
      countedVertex3d(x0,z1,y0);countedVertex3d(x1,z1,y0);countedVertex3d(x1,z1,y1);countedVertex3d(x0,z1,y1);
-     countedEnd();
-     if(textured)glEnable(GL_TEXTURE_2D);
+       if(referenceDraw){countedEnd();}
+
    };
    // v2.59.249: a deterministic, connected visual assembly prototype.
    // Two polygonal supports flank a tapered seven-stone arch crown. These are
@@ -6465,6 +6485,9 @@ for(const auto& actor:game.actors){PrimitivePassScope actorPass("actor_sprite");
        glRotated(assemblyAngleDegrees,0.0,1.0,0.0);
        // Existing center ornament remains independent: only place the
        // support pair when its actual envelope is not intersected.
+       const GLboolean crownTextured=glIsEnabled(GL_TEXTURE_2D);
+       glDisable(GL_TEXTURE_2D);
+       if(!referenceDraw)countedBegin(GL_QUADS);
        for(int k=0;k<2;++k){
          const auto& piece=pieces[k];
          // Three-dimensional pier: recessed shaft, wider foot and capital.
@@ -6605,14 +6628,14 @@ for(const auto& actor:game.actors){PrimitivePassScope actorPass("actor_sprite");
        // than a staircase of axis-aligned cubes. The springing stones overlap
        // the pier tops intentionally, while the complete mesh stays inside
        // the already validated crown clearance envelope.
-       const GLboolean crownTextured=glIsEnabled(GL_TEXTURE_2D);
-       glDisable(GL_TEXTURE_2D);
+
+
        const double halfWidth=.19, halfDepth=.32; // deeper stone returns improve oblique-angle visibility
        auto crownRise=[](double x){
          return .50*(1.0-std::min(1.0,std::abs(x)/1.18));
        };
        // Crown stones and relief share untextured quad state.
-       countedBegin(GL_QUADS);
+       if(referenceDraw){countedBegin(GL_QUADS);}
        for(int segment=-3;segment<=3;++segment){
          const double center=segment*.34;
          const double x0=center-halfWidth, x1=center+halfWidth;
@@ -6648,12 +6671,13 @@ for(const auto& actor:game.actors){PrimitivePassScope actorPass("actor_sprite");
          countedVertex3d(x0,reliefLow+.075,y0-reliefDepth);
          assemblyStats.meshBlocks+=2;assemblyStats.crownBlocks+=2;
        }
-       countedEnd();
+       if(referenceDraw){countedEnd();}
        // Projecting keystone relief stays inside the crown's reserved XY/Z envelope.
        masonryBlock(0.0,0.0,archBottom+.46,archBottom+.77,.14,.24);
        // Keystone crest is a separate raised cap, not a giant flat slab.
        masonryBlock(0.0,0.0,archBottom+.70,archBottom+.79,.19,.26);
        assemblyStats.meshBlocks+=2;assemblyStats.crownBlocks+=2;
+       if(!referenceDraw)countedEnd();
        if(crownTextured)glEnable(GL_TEXTURE_2D);
        glPopMatrix();
        } // draw-time A/B toggle; preserve placement reservation
@@ -8447,6 +8471,16 @@ if(regressionFrames>0){
     return ok;
    };
    if(!saveView("-normal"))return 74;
+  const auto optimized=frameRenderCounters;
+  referenceDraw=true;
+  frameRenderCounters={};
+  render(game,sweepPitch,eye,width,height,art,settings,0.,0.);
+  referenceDraw=false;
+  if(!saveView("-reference"))return 74;
+  std::ofstream pairs(regressionCsv+".pairs",std::ios::app);
+  pairs<<frame<<','<<optimized.submissions<<','<<frameRenderCounters.submissions<<','
+       <<optimized.architecturalPrimitives<<','<<frameRenderCounters.architecturalPrimitives<<'\n';
+  frameRenderCounters={};
    sectorOrnamentVisible=false;
    render(game,sweepPitch,eye,width,height,art,settings,0.,0.);
    sectorOrnamentVisible=true;

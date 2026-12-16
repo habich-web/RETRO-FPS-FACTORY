@@ -43,16 +43,29 @@ def main(exe, folder):
         if [int(r['frame']) for r in rows] != [i for i in range(32) if i%8]:
             raise ValueError('Incomplete timing data')
         median = statistics.median(float(r['frame_ms']) for r in rows)
+        with Path(str(path)+'.pairs').open() as stream:
+            pairs = [list(map(int, row)) for row in csv.reader(stream)]
+        if [row[0] for row in pairs] != [0,8,16,24]:
+            raise ValueError('Missing reference renders')
         views = []
         for i in range(0, 32, 8):
             a, b, c = [crop(Path(f'{path}-{i}-{name}.bmp'))
                        for name in ('normal', 'control', 'restored')]
+            _, fast, baseline, primitives, expected = pairs[i//8]
+            same = (Path(f'{path}-{i}-normal.bmp').read_bytes() ==
+                    Path(f'{path}-{i}-reference.bmp').read_bytes())
             delta, drift = changed(a, b), changed(a, c)
-            views.append(dict(yaw=i*360//32, changed=delta, drift=drift,
+            views.append(dict(yaw=i*360//32, identical=same, submissions=fast,
+                              reference_submissions=baseline, primitives=primitives,
+                              reference_primitives=expected, changed=delta, drift=drift,
                               visible=delta >= .001 and drift <= delta*.1))
         results.append(dict(pitch=pitch, median_frame_ms=median, views=views))
         print(results[-1], flush=True)
     (folder/'summary.json').write_text(json.dumps(results, indent=2))
+    if any(not v['identical'] or v['submissions'] > v['reference_submissions']
+           or v['primitives'] != v['reference_primitives']
+           for group in results for v in group['views']):
+        raise SystemExit('Renderer mismatch or submission regression')
     if any(sum(v['visible'] for v in group['views']) < 2 for group in results):
         raise SystemExit('Insufficient repeatable architecture contribution')
 
