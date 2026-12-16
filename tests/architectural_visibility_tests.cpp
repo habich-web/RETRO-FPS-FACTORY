@@ -64,6 +64,15 @@ int main() {
  assert(view.etchingFaceVisible(1,576));
  assert(!view.etchingFaceVisible(1,-1));
  assert(!view.etchingFaceVisible(1,std::numeric_limits<double>::quiet_NaN()));
+ // Close camera views must retain facade detail at every compass heading,
+ // including just behind the eye where camera motion can expose it.
+ for(double forward : {-7.9,-1.0,0.0,1.0,7.9})
+  for(double lateral : {-3.0,0.0,3.0}) {
+   const double distance2=forward*forward+lateral*lateral;
+   assert(view.potentiallyVisible(forward,lateral,distance2));
+   assert(view.ornamentVisible(CathedralOrnament::WallRelief,
+                               forward,lateral,distance2));
+  }
  // Four outward normals for a tile [10,11] x [20,21]. A distant
  // camera west/east/north/south must retain precisely its facing side.
  for(int side=0;side<4;++side) {
