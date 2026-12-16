@@ -116,8 +116,14 @@ struct Profile {
    return 0.0;
   const double across=std::clamp(std::abs(u),0.0,1.0);
   const double along=std::clamp(std::abs(v),0.0,1.0);
-  const double pointed=std::pow(std::max(0.0,1.0-across),.72);
-  const double endCap=std::pow(std::max(0.0,1.0-std::pow(along,6.0)),.55);
+  // Boundary vertices must meet the owning springline exactly. Avoid
+  // expensive fractional powers on the many tessellated roof-edge vertices.
+  if(across==1.0 || along==1.0)return spring;
+  // A sixth power is integer arithmetic; std::pow(along,6) was called per
+  // vertex on the renderer hot path, including every diagonal-rib sample.
+  const double along2=along*along,along6=along2*along2*along2;
+  const double pointed=across==0.0?1.0:std::pow(1.0-across,.72);
+  const double endCap=along==0.0?1.0:std::pow(std::max(0.0,1.0-along6),.55);
   return spring+rise*pointed*endCap;
  }
 };
