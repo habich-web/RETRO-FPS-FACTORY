@@ -87,6 +87,26 @@ int main() {
  assert(!view.potentiallyVisible(0,0,-1));
  assert(view.etchingFaceVisible(qnan,400,true));
  assert(view.ornamentVisible(CathedralOrnament::WallRelief,qnan,0,qnan,true));
+ // Invalid camera parameters preserve near detail but never admit distant
+ // ornament through the overhead shortcut. Diagnostics remain independent.
+ for(double invalid : {qnan,pinf,-pinf,0.0,-1.0}) {
+  for(const auto bad : {ArchitecturalDetailView(invalid,1.0,1.5),
+                        ArchitecturalDetailView(tanV,invalid,1.5)}) {
+   assert(!bad.validProjection);
+   assert(bad.potentiallyVisible(-4,0,16));
+   assert(!bad.potentiallyVisible(12,0,144));
+   assert(bad.ornamentVisible(CathedralOrnament::WallRelief,12,0,144,true));
+  }
+ }
+ for(double invalid : {qnan,pinf,-pinf}) {
+  ArchitecturalDetailView bad(tanV,1.0,invalid);
+  assert(!bad.validProjection);
+  assert(!bad.potentiallyVisible(12,0,144));
+ }
+ ArchitecturalDetailView overflow(std::numeric_limits<double>::max(),2.0,0.0);
+ assert(!overflow.validProjection);
+ assert(!overflow.potentiallyVisible(12,0,144));
+ assert(view.validProjection && overhead.validProjection);
  // Four outward normals for a tile [10,11] x [20,21]. A distant
  // camera west/east/north/south must retain precisely its facing side.
  for(int side=0;side<4;++side) {
