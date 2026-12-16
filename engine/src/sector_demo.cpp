@@ -1467,6 +1467,7 @@ void architecture(const sector::World& world,const sector::Room& r,size_t index,
   const double floor=r.floorAt(mid),height=r.ceil-floor;
   if(height<3.5)continue;
   const int bays=cathedral::bays(length).count;
+  OrderedArchitectureBatch bayBatch;
   for(int bay=0;bay<bays;++bay){
    const double fraction=(bay+.5)/bays;
    const sector::V center=wall.a+delta*fraction;
@@ -1478,23 +1479,23 @@ void architecture(const sector::World& world,const sector::Room& r,size_t index,
     sector::V left=foot-along*.19+toward*.12;
     sector::V right=foot+along*.19+toward*.12;
     glColor3f(.12f,.18f,.25f);
-    auditedBegin(GL_QUADS);v(left,base+.12);v(right,base+.12);v(right,top);v(left,top);auditedEnd();
+    bayBatch.begin(GL_QUADS);v(left,base+.12);v(right,base+.12);v(right,top);v(left,top);
     glColor3f(.37f,.42f,.49f);
-    auditedBegin(GL_QUADS);v(left-along*.08,base+.12);v(right+along*.08,base+.12);v(right+along*.08,base+.50);v(left-along*.08,base+.50);auditedEnd();
+    bayBatch.begin(GL_QUADS);v(left-along*.08,base+.12);v(right+along*.08,base+.12);v(right+along*.08,base+.50);v(left-along*.08,base+.50);
     glColor3f(.48f,.40f,.28f);
-    auditedBegin(GL_QUADS);v(left-along*.10,top-.43);v(right+along*.10,top-.43);v(right+along*.10,top);v(left-along*.10,top);auditedEnd();
+    bayBatch.begin(GL_QUADS);v(left-along*.10,top-.43);v(right+along*.10,top-.43);v(right+along*.10,top);v(left-along*.10,top);
    }
    // Tall illuminated inset makes the architecture distinguishable at a distance.
    const bool cyan=((theme>>((bay+j)%16))&1u)!=0;
    glColor3f(cyan?.07f:.88f,cyan?.72f:.28f,cyan?.96f:.045f);
    sector::V a=center-along*.075+toward*.16;
    sector::V b=center+along*.075+toward*.16;
-   auditedBegin(GL_QUADS);v(a,base+1.0);v(b,base+1.0);v(b,top-.55);v(a,top-.55);auditedEnd();
+   bayBatch.begin(GL_QUADS);v(a,base+1.0);v(b,base+1.0);v(b,top-.55);v(a,top-.55);
    // Horizontal crown unifies the bay as one monumental wall composition.
    glColor3f(.30f,.35f,.43f);
    a=center-along*(half+.31)+toward*.15;
    b=center+along*(half+.31)+toward*.15;
-   auditedBegin(GL_QUADS);v(a,top-.43);v(b,top-.43);v(b,top-.19);v(a,top-.19);auditedEnd();
+   bayBatch.begin(GL_QUADS);v(a,top-.43);v(b,top-.43);v(b,top-.19);v(a,top-.19);
   }
  }
  } // End legacy monumental bays; never draw them in Gothic cathedral rooms.
@@ -1513,6 +1514,7 @@ void architecture(const sector::World& world,const sector::Room& r,size_t index,
    if(length<4.5)continue;
    const sector::V along=edge*(1.0/length),inward=roomFacingNormal(r,edge);
    const int bays=std::max(1,std::min(4,int(length/5.0)));
+  OrderedArchitectureBatch bayBatch;
    for(int bi=0;bi<bays;++bi){
     const sector::V center=wall.a+edge*((bi+.5)/bays);
     const double floor=r.floorAt(center),height=r.ceil-floor;
@@ -1521,28 +1523,28 @@ void architecture(const sector::World& world,const sector::Room& r,size_t index,
     const double apex=std::min(r.ceil-.85,shoulder+height*.055);
     const sector::V base=center+inward*.085;
     const auto quad=[&](sector::V pos,double hw,double z0,double z1,float red,float green,float blue){
-     glColor3f(red,green,blue);auditedBegin(GL_QUADS);
+     glColor3f(red,green,blue);bayBatch.begin(GL_QUADS);
      v(pos-along*hw,z0);v(pos+along*hw,z0);
-     v(pos+along*hw,z1);v(pos-along*hw,z1);auditedEnd();
+     v(pos+along*hw,z1);v(pos-along*hw,z1);
     };
     // Dark recessed lancet, shallow slate glazing, pointed stone surround.
     quad(base,half,low,shoulder,.065f,.078f,.095f);
     quad(base+inward*.012,half*.78,low+.12,shoulder-.08,.095f,.16f,.18f);
-    glColor3f(.065f,.078f,.095f);auditedBegin(GL_TRIANGLES);
-    v(base-along*half,shoulder);v(base+along*half,shoulder);v(base,apex);auditedEnd();
-    glColor3f(.095f,.16f,.18f);auditedBegin(GL_TRIANGLES);
+    glColor3f(.065f,.078f,.095f);bayBatch.begin(GL_TRIANGLES);
+    v(base-along*half,shoulder);v(base+along*half,shoulder);v(base,apex);
+    glColor3f(.095f,.16f,.18f);bayBatch.begin(GL_TRIANGLES);
     v(base-along*(half*.78)+inward*.012,shoulder-.08);
     v(base+along*(half*.78)+inward*.012,shoulder-.08);
-    v(base+inward*.012,apex-.13);auditedEnd();
+    v(base+inward*.012,apex-.13);
     const sector::V trim=center+inward*.12;
     for(int side=-1;side<=1;side+=2){
      quad(trim+along*(side*half),.065,low-.10,shoulder+.035,.34f,.35f,.36f);
      const sector::V foot=trim+along*(side*half);
      const sector::V tip=trim;
-     glColor3f(.34f,.35f,.36f);auditedBegin(GL_QUADS);
+     glColor3f(.34f,.35f,.36f);bayBatch.begin(GL_QUADS);
      v(foot-along*.06,shoulder-.045);v(foot+along*.06,shoulder-.045);
      v(tip+along*(side*.06),apex+.035);v(tip-along*(side*.06),apex+.035);
-     auditedEnd();
+
     }
     quad(trim,half+.12,low-.16,low-.055,.36f,.37f,.38f);
     // Slim stone mullion instead of high-contrast glowing stripes.
@@ -6159,8 +6161,13 @@ const bool isolateCathedralArchitecture=[](){
 }();
 if(sectorOrnamentVisible && !isolateCathedralArchitecture && isolatePass!="decoration"){
  for(size_t roomIndex=0;roomIndex<w.rooms.size();++roomIndex){
-  ArchitectureTraceScope roomTrace(static_cast<int>(roomIndex));
   const auto& ornamentRoom=w.rooms[roomIndex];
+  const double distance2=sector::len2(ornamentRoom.center-p);
+  // Apply the existing distance policy before per-room lighting and GL state queries.
+  // Canopies and adaptive vaults own the roof even at the far end of a sight line.
+  if(ornamentRoom.walls.size()<3 || (distance2>70.*70. &&
+     !roomHasVaultCanopy(ornamentRoom) && !roomUsesAdaptiveVault(ornamentRoom)))continue;
+  ArchitectureTraceScope roomTrace(static_cast<int>(roomIndex));
   // Diagnostic-only ornament ownership isolation: keep ordinary gameplay unchanged.
   // Use alongside ceiling/vault room filters to distinguish roof from decoration.
   const char* ornamentRoomFilter=std::getenv("RETRO_FPS_ORNAMENT_ROOM");
@@ -6173,7 +6180,7 @@ if(sectorOrnamentVisible && !isolateCathedralArchitecture && isolatePass!="decor
   else {glEnable(GL_DEPTH_TEST);glDepthMask(GL_TRUE);}
   glEnable(GL_POLYGON_OFFSET_FILL);glPolygonOffset(-1.f,-1.f);
   beginRoofProbe();probeRoofColor=true;
-  architecture(w,ornamentRoom,roomIndex,art,sector::len2(ornamentRoom.center-p),game.factorySeed,game.doors);
+  architecture(w,ornamentRoom,roomIndex,art,distance2,game.factorySeed,game.doors);
   probeRoofColor=false;endRoofProbe(fogOn,alphaOn);
   glDisable(GL_POLYGON_OFFSET_FILL);
   if(sectorArchitectureDiagnostic==1){glDepthMask(GL_TRUE);if(depthOn)glEnable(GL_DEPTH_TEST);}
@@ -8297,9 +8304,11 @@ void drawControls(int width,int height,const sector::Game& game){
 }
 int main(int argc,char**argv){for(int i=1;i<argc;++i)if(std::string(argv[i])=="--version"){std::puts(sectorBuildIdentity);return 0;}uint32_t seed=std::random_device{}();bool validateOnly=false;std::string capturePath;std::string geometryReportPath;int captureCathedralRoom=-1;double captureYawDegrees=0.0;double capturePitchDegrees=0.0;int autoBenchmarkSeconds=0;for(int i=1;i<argc;++i)if(std::string(argv[i])=="--validate")validateOnly=true;for(int i=1;i<argc;++i)if(std::string(argv[i])=="--capture"&&i+1<argc)capturePath=argv[++i];for(int i=1;i<argc;++i)if(std::string(argv[i])=="--geometry-report"&&i+1<argc)geometryReportPath=argv[++i];for(int i=1;i<argc;++i)if(std::string(argv[i])=="--seed"&&i+1<argc)seed=(uint32_t)std::strtoul(argv[++i],nullptr,10);for(int i=1;i<argc;++i)if(std::string(argv[i])=="--capture-cathedral-room"&&i+1<argc)captureCathedralRoom=std::atoi(argv[++i]);for(int i=1;i<argc;++i)if(std::string(argv[i])=="--capture-yaw-deg"&&i+1<argc)captureYawDegrees=std::atof(argv[++i]);for(int i=1;i<argc;++i)if(std::string(argv[i])=="--capture-pitch-deg"&&i+1<argc)capturePitchDegrees=std::clamp(std::atof(argv[++i]),-68.0,68.0);for(int i=1;i<argc;++i)if(std::string(argv[i])=="--benchmark-seconds"&&i+1<argc)autoBenchmarkSeconds=std::clamp(std::atoi(argv[++i]),5,300);for(int i=1;i<argc;++i)if(std::string(argv[i])=="--game"&&i+1<argc)packageDir=argv[++i];
  // Fixed render workload: simulation stays at its seeded initial state.
+ bool cathedralSweep=false;
  int regressionFrames=0;std::string regressionCsv;
  for(int i=1;i<argc;++i){
   const std::string arg=argv[i];
+  if(arg=="--cathedral-sweep")cathedralSweep=true;
   if(arg=="--regression-frames" && i+1<argc){
    char* end=nullptr;const long n=std::strtol(argv[++i],&end,10);
    if(!end || *end || n<1 || n>100000){std::fprintf(stderr,"Invalid regression frame count\n");return 64;}
@@ -8369,7 +8378,20 @@ int main(int argc,char**argv){for(int i=1;i<argc;++i)if(std::string(argv[i])=="-
   std::printf("Cathedral geometry diagnostic: cathedral_rooms=%zu vault_eligible=%zu cathedral_without_vault=%zu\n",
               cathedralRooms,vaultedRooms,unvaultedCathedrals);
   return 0;
- }if(!capturePath.empty()&&captureCathedralRoom>=0){
+ }
+ if(cathedralSweep){
+  if(regressionFrames<8 || regressionFrames%4 || !capturePath.empty())return 64;
+  double bestArea=0;
+  for(size_t i=0;i<w.rooms.size();++i){
+   const auto& room=w.rooms[i];
+   if(room.outdoor || (room.kind!=72 && room.kind!=73) || sector::locate(w,room.center)!=int(i))continue;
+   double twiceArea=0;
+   for(const auto& wall:room.walls)twiceArea+=wall.a.x*wall.b.y-wall.b.x*wall.a.y;
+   if(std::abs(twiceArea)>bestArea){bestArea=std::abs(twiceArea);captureCathedralRoom=int(i);}
+  }
+  if(captureCathedralRoom<0){std::fprintf(stderr,"No suitable cathedral for seed %u\n",seed);return 6;}
+ }
+ if((cathedralSweep || !capturePath.empty())&&captureCathedralRoom>=0){
   // Explicit room index, never silently fall back to the player's spawn.
   if(static_cast<size_t>(captureCathedralRoom)>=w.rooms.size() ||
      (w.rooms[captureCathedralRoom].kind!=72 && w.rooms[captureCathedralRoom].kind!=73)){
@@ -8383,7 +8405,7 @@ int main(int argc,char**argv){for(int i=1;i<argc;++i)if(std::string(argv[i])=="-
   game.yaw=sector::wrappedYaw(captureYawDegrees*3.14159265358979323846/180.0);
   std::fprintf(stderr,"CAPTURE_CAMERA: room=%d x=%.5f y=%.5f yaw_deg=%.1f pitch_deg=%.1f\n",captureCathedralRoom,game.player.x,game.player.y,captureYawDegrees,capturePitchDegrees);
  }
- if(!SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS|SDL_INIT_AUDIO)){std::fprintf(stderr,"SDL: %s\n",SDL_GetError());return 1;}SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE,24);SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE,8);SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER,1);SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,2);SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,1);SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,SDL_GL_CONTEXT_PROFILE_COMPATIBILITY);SDL_Window* win=SDL_CreateWindow(RETRO_FPS_WINDOW_TITLE,1280,720,SDL_WINDOW_OPENGL|SDL_WINDOW_RESIZABLE);if(!win){SDL_Quit();return 2;}auto ctx=SDL_GL_CreateContext(win);if(!ctx){SDL_DestroyWindow(win);SDL_Quit();return 3;}SDL_GL_SetSwapInterval(1);factoryPalette=profile.rgb;artSeed=game.factorySeed;auto art=createArt();Sound sound;SDL_SetWindowRelativeMouseMode(win,true);bool hasFocus=true,ignoreNextMouse=true;double pitch=(!capturePath.empty()?capturePitchDegrees*3.14159265358979323846/180.0:0.0),animation=0,flash=0,ambientClock=0;bool showControls=false;bool wasFire=false;int lastHealth=game.health,lastPickups=0;bool running=true;Uint64 prev=SDL_GetTicks();
+ if(!SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS|SDL_INIT_AUDIO)){std::fprintf(stderr,"SDL: %s\n",SDL_GetError());return 1;}SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE,24);SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE,8);SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER,1);SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,cathedralSweep?1:2);SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,1);SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,cathedralSweep?0:SDL_GL_CONTEXT_PROFILE_COMPATIBILITY);SDL_Window* win=SDL_CreateWindow(RETRO_FPS_WINDOW_TITLE,1280,720,SDL_WINDOW_OPENGL|SDL_WINDOW_RESIZABLE);if(!win){SDL_Quit();return 2;}auto ctx=SDL_GL_CreateContext(win);if(!ctx){std::fprintf(stderr,"GL context: %s\n",SDL_GetError());SDL_DestroyWindow(win);SDL_Quit();return 3;}SDL_GL_SetSwapInterval(1);factoryPalette=profile.rgb;artSeed=game.factorySeed;auto art=createArt();Sound sound;SDL_SetWindowRelativeMouseMode(win,true);bool hasFocus=true,ignoreNextMouse=true;double pitch=(!capturePath.empty()?capturePitchDegrees*3.14159265358979323846/180.0:0.0),animation=0,flash=0,ambientClock=0;bool showControls=false;bool wasFire=false;int lastHealth=game.health,lastPickups=0;bool running=true;Uint64 prev=SDL_GetTicks();
 // Regression mode deliberately bypasses input, audio, simulation and wall-clock animation.
 // A complete camera revolution has identical poses regardless of machine speed.
 if(regressionFrames>0){
@@ -8394,6 +8416,8 @@ if(regressionFrames>0){
  out<<"seed,frame,width,height,frame_ms,gl_submissions,architectural_primitives\n";
  const double hz=double(SDL_GetPerformanceFrequency());
  const double initialYaw=game.yaw;
+ const double sweepPitch=cathedralSweep?capturePitchDegrees*3.14159265358979323846/180.:0.;
+ if(cathedralSweep)std::fprintf(stderr,"Renderer: %s, GL %s\n",glGetString(GL_RENDERER),glGetString(GL_VERSION));
  for(int frame=-60;frame<regressionFrames;++frame){
   SDL_PumpEvents();
   const int pose=frame<0?0:frame;
@@ -8402,7 +8426,37 @@ if(regressionFrames>0){
   const double eye=(room>=0?game.world.rooms[room].floorAt(game.player):0)+1.62;
   frameRenderCounters={};
   const Uint64 start=SDL_GetPerformanceCounter();
-  render(game,0.,eye,width,height,art,settings,0.,0.);
+  render(game,sweepPitch,eye,width,height,art,settings,0.,0.);
+  if(cathedralSweep && frame>=0 && frame%(regressionFrames/4)==0){
+   // The paired renders are outside the measured workload. Do not mix readback
+   // latency or a second scene into the frame timing or submission counts.
+   const auto saveView=[&](const char* suffix){
+    std::vector<unsigned char> data(size_t(width)*height*4);
+    glReadBuffer(GL_BACK);
+    glReadPixels(0,0,width,height,GL_RGBA,GL_UNSIGNED_BYTE,data.data());
+    for(int y=0;y<height/2;++y)
+     std::swap_ranges(data.begin()+y*width*4,data.begin()+(y+1)*width*4,data.begin()+(height-1-y)*width*4);
+    auto* surface=SDL_CreateSurfaceFrom(width,height,SDL_PIXELFORMAT_RGBA32,data.data(),width*4);
+    if(!surface)return false;
+    auto* rgb=SDL_ConvertSurface(surface,SDL_PIXELFORMAT_RGB24);
+    SDL_DestroySurface(surface);
+    if(!rgb)return false;
+    const auto path=regressionCsv+"-"+std::to_string(frame)+suffix+".bmp";
+    bool ok=SDL_SaveBMP(rgb,path.c_str());
+    SDL_DestroySurface(rgb);
+    return ok;
+   };
+   if(!saveView("-normal"))return 74;
+   sectorOrnamentVisible=false;
+   render(game,sweepPitch,eye,width,height,art,settings,0.,0.);
+   sectorOrnamentVisible=true;
+   if(!saveView("-control"))return 74;
+   frameRenderCounters={};
+   render(game,sweepPitch,eye,width,height,art,settings,0.,0.);
+   if(!saveView("-restored"))return 74;
+   SDL_GL_SwapWindow(win);
+   continue;
+  }
   SDL_GL_SwapWindow(win);
   const double ms=1000.*double(SDL_GetPerformanceCounter()-start)/hz;
   if(frame>=0)out<<seed<<','<<frame<<','<<width<<','<<height<<','<<ms<<','

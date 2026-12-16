@@ -1,0 +1,61 @@
+"""Measure visible decoration in fixed-pose triples, excluding the HUD."""
+import csv
+import json
+import statistics
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+
+def crop(path):
+    data = path.read_bytes()
+    offset = struct.unpack_from('<I', data, 10)[0]
+    w, h, _, bits = struct.unpack_from('<iiHH', data, 18)
+    if data[:2] != b'BM' or bits != 24 or w < 320 or h < 240:
+        raise ValueError(f'Unsupported BMP {path}')
+    stride = (3*w+3) & ~3
+    if len(data) < offset+stride*h:
+        raise ValueError(f'Truncated BMP {path}')
+    return b''.join(data[offset+y*stride:offset+y*stride+w*3]
+                    for y in range(h//3, 9*h//10))
+
+
+def changed(a, b):
+    if len(a) != len(b):
+        raise ValueError('Mismatched captures')
+    return sum(abs(x-y) >= 8 for x, y in zip(a, b))/len(a)
+
+
+def main(exe, folder):
+    folder.mkdir(parents=True, exist_ok=False)
+    results = []
+    for pitch in (0, 32):
+        path = folder / f'pitch{pitch}.csv'
+        args = [exe, '--seed', '18484', '--cathedral-sweep', '--capture-pitch-deg',
+                str(pitch), '--regression-frames', '32', '--regression-csv', path]
+        run = subprocess.run(args, capture_output=True, timeout=360)
+        path.with_suffix('.log').write_bytes(run.stdout+run.stderr)
+        print(run.stderr.decode(errors='replace'), flush=True)
+        run.check_returncode()
+        with path.open() as stream:
+            rows = list(csv.DictReader(stream))
+        if [int(r['frame']) for r in rows] != [i for i in range(32) if i%8]:
+            raise ValueError('Incomplete timing data')
+        median = statistics.median(float(r['frame_ms']) for r in rows)
+        views = []
+        for i in range(0, 32, 8):
+            a, b, c = [crop(Path(f'{path}-{i}-{name}.bmp'))
+                       for name in ('normal', 'control', 'restored')]
+            delta, drift = changed(a, b), changed(a, c)
+            views.append(dict(yaw=i*360//32, changed=delta, drift=drift,
+                              visible=delta >= .001 and drift <= delta*.1))
+        results.append(dict(pitch=pitch, median_frame_ms=median, views=views))
+        print(results[-1], flush=True)
+    (folder/'summary.json').write_text(json.dumps(results, indent=2))
+    if any(sum(v['visible'] for v in group['views']) < 2 for group in results):
+        raise SystemExit('Insufficient repeatable architecture contribution')
+
+
+if __name__ == '__main__':
+    main(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve())

@@ -12,3 +12,21 @@ jobs:
       - run: cmake -S . -B build -A x64 -DRFF_FETCH_SDL3=ON -DBUILD_TESTING=ON
       - run: cmake --build build --config Release --parallel 2
       - run: ctest --test-dir build -C Release --output-on-failure --timeout 120 --no-tests=error
+      - name: Package sector game
+        uses: actions/upload-artifact@v4
+        with:
+          name: RIFT-ASSAULT-Windows-x64
+          path: |
+            build/Release/retro_fps_sector_demo.exe
+            build/Release/SDL3.dll
+            build/Release/assets
+            build/Release/games
+      - name: Measure cathedral visibility
+        env:
+          SDL_AUDIO_DRIVER: dummy
+        run: python tools/cathedral_sweep.py build/Release/retro_fps_sector_demo.exe evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cathedral-evidence
+          path: evidence/
