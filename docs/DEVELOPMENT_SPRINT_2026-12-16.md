@@ -15,3 +15,7 @@ Agent roles: renderer/graphics, procedural architecture, gameplay/performance/te
 - Ported issue #7 improvements to this branch: exact springline fast paths, multiplication for sixth power, dense geometry regression; elapsed-time FPS and invalid sample rejection with Python regression tests.
 - New CI and actual gameplay visuals/FPS: not verified at commit time. No measured speedup claimed.
 - Next: inspect CI for this commit, then verify roof/portal junctions in actual capture and compare benchmark evidence.
+
+## 2026-12-18 — nested arcade relief
+- Increase inner arcade projection from .115 to .135; retain existing span, spring and rise and capital overlap bound. Add regression for depth and bearing.
+- Windows tests and eight matching camera views against main required; not yet verified. Next: inspect actual doorway clearance and wall/vault junctions before merge. No FPS claim.

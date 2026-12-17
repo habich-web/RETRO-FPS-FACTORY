@@ -53,6 +53,8 @@ int main() {
   check(rib.low<low && rib.high>low+slope,"primary rib overlaps entire sloping soffit");
   check(std::abs(rib.high-low-slope-supportOverlap)<1e-12,"roof overlap is bounded");
  }
+ check(arcadeOrder(1).inset-arcadeOrder(0).inset>=.13,"nested arch has readable relief depth");
+ check(arcadeOrder(1).inset<.14+.038,"deeper arch retains capital bearing");
  for(int order: {0,1}){
   const auto arch=arcadeOrder(order);
   check(arch.spring>=.765 && arch.spring<=.81,"arch foot overlaps owning capital");
