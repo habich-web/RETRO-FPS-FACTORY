@@ -25,6 +25,7 @@
 #include <cstring>
 #include <array>
 #include <set>
+#include <unordered_map>
 #include <iostream>
 #include <fstream>
 #include <sstream>
@@ -488,7 +489,7 @@ void v(sector::V p,double z){auto& t=architectureTrace();if(t.enabled&&t.owner>=
 void litWallVertex(sector::V point,double z,float baseR,float baseG,float baseB,bool neutralStone=false,bool flatWallProbeActive=false,double wallBottom=0.0,double wallTop=10.0,double bayU=0.5);
 // The cathedral canopy replaces (not overlays) the old flat ceiling.
 // Keep this decision consistent with architecture() below.
-bool roomHasVaultCanopy(const sector::Room& r){
+bool computeRoomHasVaultCanopy(const sector::Room& r){
  if(r.walls.empty() || !std::isfinite(r.floor) || !std::isfinite(r.ceil) || r.ceil<=r.floor)return false;
  double minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9;
  for(const auto& wall:r.walls){
@@ -528,8 +529,24 @@ bool roomHasVaultCanopy(const sector::Room& r){
  return cathedral::hasVaultCanopy(r.outdoor,r.kind,int(r.walls.size()),
                                  maxX-minX,maxY-minY,r.ceil-r.floor);
 }
+// Cache only within a render invocation: room geometry cannot change during it.
+struct VaultOwnershipFrame {
+ std::unordered_map<const sector::Room*,bool> canopy,adaptive;
+ bool active=false;
+};
+VaultOwnershipFrame vaultOwnershipFrame;
+struct VaultOwnershipScope {
+ VaultOwnershipScope(){vaultOwnershipFrame.canopy.clear();vaultOwnershipFrame.adaptive.clear();vaultOwnershipFrame.active=true;}
+ ~VaultOwnershipScope(){vaultOwnershipFrame.active=false;}
+};
+bool roomHasVaultCanopy(const sector::Room& r){
+ if(!vaultOwnershipFrame.active)return computeRoomHasVaultCanopy(r);
+ auto& cache=vaultOwnershipFrame.canopy;
+ auto it=cache.find(&r);if(it!=cache.end())return it->second;
+ return cache.emplace(&r,computeRoomHasVaultCanopy(r)).first->second;
+}
 // v2.33: One ceiling owner for every indoor cathedral room.
-bool roomUsesAdaptiveVault(const sector::Room& r){
+bool computeRoomUsesAdaptiveVault(const sector::Room& r){
  if(r.outdoor || r.kind<72 || r.kind>79 || r.walls.size()<4 || roomHasVaultCanopy(r) ||
     !std::isfinite(r.floor)||!std::isfinite(r.ceil)||r.ceil<=r.floor)return false;
  double minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9;
@@ -584,6 +601,12 @@ bool roomUsesAdaptiveVault(const sector::Room& r){
   }
  }
  return cathedral::hasVaultCanopy(false,r.kind,int(r.walls.size()),maxX-minX,maxY-minY,r.ceil-r.floor);
+}
+bool roomUsesAdaptiveVault(const sector::Room& r){
+ if(!vaultOwnershipFrame.active)return computeRoomUsesAdaptiveVault(r);
+ auto& cache=vaultOwnershipFrame.adaptive;
+ auto it=cache.find(&r);if(it!=cache.end())return it->second;
+ return cache.emplace(&r,computeRoomUsesAdaptiveVault(r)).first->second;
 }
 sector::V roomFacingNormal(const sector::Room& room,sector::V edge);
 static bool isGothicMasonryKind(int kind);
@@ -4700,7 +4723,7 @@ static bool sectorPortalHeadersVisible=true; // F12: upper portal masonry diagno
 static bool sectorSolidWallsVisible=true; // F13: isolate solid backing walls (visual diagnostic only)
 static bool sectorVaultSeamsVisible=true; // F11: shared vault seam diagnostic
 static constexpr const char* sectorBuildIdentity=RETRO_FPS_IDENTITY;
-void render(const sector::Game& game,double pitch,double eyeHeight,int width,int height,const Art& art,const Settings& settings,double animation,double flash){const auto& w=game.world;auto p=game.player;double angle=game.yaw;glViewport(0,0,width,height);glClearColor(.06f,.10f,.16f,1);
+void render(const sector::Game& game,double pitch,double eyeHeight,int width,int height,const Art& art,const Settings& settings,double animation,double flash){VaultOwnershipScope ownershipScope;const auto& w=game.world;auto p=game.player;double angle=game.yaw;glViewport(0,0,width,height);glClearColor(.06f,.10f,.16f,1);
  if(surfaceOwnerProbe()){
   glClearStencil(0);glStencilMask(0xFF);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_STENCIL_BUFFER_BIT);
   glEnable(GL_STENCIL_TEST);glStencilOp(GL_KEEP,GL_KEEP,GL_REPLACE);setStencilOwner("unscoped");
