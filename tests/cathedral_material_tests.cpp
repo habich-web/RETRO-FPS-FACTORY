@@ -1,10 +1,17 @@
 #include "cathedral_materials.hpp"
 #include "cathedral_lighting.hpp"
+#include "cathedral_atmosphere.hpp"
 #include <limits>
 #include <cstdlib>
 
 static void check(bool value){if(!value)std::abort();}
 int main(){
+ const auto small=cathedral::atmosphere(10,10,8,0);
+ const auto large=cathedral::atmosphere(60,80,30,0);
+ const auto invalid=cathedral::atmosphere(std::numeric_limits<double>::quiet_NaN(),-1,0,0);
+ check(large.end>small.end);
+ check(invalid.start>=12.f && invalid.end>=invalid.start+20.f);
+ check(cathedral::atmosphere(10,10,8,1).red>small.red);
  check(cathedral::lightFalloff(0,0,0)>cathedral::lightFalloff(6,0,0));
  check(cathedral::lightFalloff(12,0,0)==0.f);
  check(cathedral::lightFalloff(100,0,0)==0.f);
