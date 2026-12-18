@@ -2923,19 +2923,28 @@ void drawMonumentalCathedral(const World& w,int x,int y,int palette,float light)
  // chamber while preserving identical vertex coordinates and colors.
  struct VaultSample { float r,g,b; double x,y,z; };
  VaultSample vaultSamples[kVaultTiles+1][kVaultTiles+1];
- constexpr double lightPositions[4][2]={{-.76,-.76},{.76,-.76},{-.76,.76},{.76,.76}};
- for(int iy=0;iy<=kVaultTiles;++iy)for(int ix=0;ix<=kVaultTiles;++ix){
-  const double u=-1.+2.*ix/kVaultTiles,v=-1.+2.*iy/kVaultTiles;
-  const double crown=1.-std::max(std::abs(u),std::abs(v));
-  const double directional=.82+.18*(.5+.5*(-.6*u+.4*v));
-  const double base=(.56+.26*crown)*directional;
-  double warm=0.,cool=0.;
-  for(int lamp=0;lamp<4;++lamp){
-   const double du=u-lightPositions[lamp][0],dv=v-lightPositions[lamp][1];
-   const double falloff=1./(1.+8.*(du*du+dv*dv));
-   if(((lamp+int(seed&1u))&1)==0)warm+=falloff;
-   else cool+=falloff;
+ // The normalized vault lattice is independent of chamber, camera and palette.
+ struct VaultLightBasis { double u,v,base,even,odd; };
+ static const auto lightBasis=[](){
+  std::array<std::array<VaultLightBasis,kVaultTiles+1>,kVaultTiles+1> result{};
+  constexpr double lightPositions[4][2]={{-.76,-.76},{.76,-.76},{-.76,.76},{.76,.76}};
+  for(int iy=0;iy<=kVaultTiles;++iy)for(int ix=0;ix<=kVaultTiles;++ix){
+   const double u=-1.+2.*ix/kVaultTiles,v=-1.+2.*iy/kVaultTiles;
+   const double crown=1.-std::max(std::abs(u),std::abs(v));
+   const double directional=.82+.18*(.5+.5*(-.6*u+.4*v));
+   auto& b=result[iy][ix];b.u=u;b.v=v;b.base=(.56+.26*crown)*directional;
+   for(int lamp=0;lamp<4;++lamp){
+    const double du=u-lightPositions[lamp][0],dv=v-lightPositions[lamp][1];
+    const double falloff=1./(1.+8.*(du*du+dv*dv));
+    if((lamp&1)==0)b.even+=falloff;else b.odd+=falloff;
+   }
   }
+  return result;
+ }();
+ for(int iy=0;iy<=kVaultTiles;++iy)for(int ix=0;ix<=kVaultTiles;++ix){
+  const auto& b=lightBasis[iy][ix];
+  const double u=b.u,v=b.v,base=b.base;
+  const double warm=(seed&1u)?b.odd:b.even,cool=(seed&1u)?b.even:b.odd;
   VaultSample& sample=vaultSamples[iy][ix];
   sample.r=brightness*float(std::clamp((.67+stoneWarm)*base+.13*warm+.025*cool,0.,1.));
   sample.g=brightness*float(std::clamp((.68+.30*stoneWarm+.25*stoneCool)*base+.085*warm+.075*cool,0.,1.));
