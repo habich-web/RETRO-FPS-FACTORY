@@ -62,6 +62,14 @@ class PerformanceRegressionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 perf.read_sample(path, 1, 2)
 
+    def test_zero_frame_duration_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'frames.csv'
+            path.write_text('seed,frame,width,height,frame_ms,gl_submissions,architectural_primitives\n'
+                            '42,0,1280,720,0,100,200\n')
+            with self.assertRaisesRegex(ValueError, 'invalid frame_ms'):
+                perf.read_sample(path, 42, 1)
+
     def test_invalid_metadata_cannot_pass_even_when_matching(self):
         for key, value in [('schema', 2), ('workload', 'unknown'), ('frames', 0),
                            ('repeats', True), ('viewport', [0, 720]), ('warmup_frames', 0)]:
