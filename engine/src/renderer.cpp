@@ -59,6 +59,8 @@ struct ArchitecturalQueryCache {
  // v2.468: lazy per-frame collision geometry cache; empty vectors are cached too.
  std::vector<std::vector<ArchitectureBox>> solidGeometry;
  std::vector<std::uint32_t> solidGeometryReady;
+ std::vector<std::string> solidGeometryRows;
+ std::uint32_t solidGeometryEpoch=0;
  std::vector<int> wallZones;
  // v2.473: shared integer-grid ceiling samples for flat and owned roofs.
  // The same vertex is sampled repeatedly by adjacent tiles and roof passes.
@@ -70,6 +72,13 @@ struct ArchitecturalQueryCache {
   // This dependency must expire too, even if the frame stamp wraps around.
   invalidateIndoorFootprintMask();
   const bool dimensionsChanged=(width!=w.width()||height!=w.height());
+  if(solidGeometryEpoch==0||dimensionsChanged||solidGeometryRows!=w.rows){
+   solidGeometryRows=w.rows;
+   if(++solidGeometryEpoch==0){
+    std::fill(solidGeometryReady.begin(),solidGeometryReady.end(),0u);
+    solidGeometryEpoch=1;
+   }
+  }
   world=&w;width=w.width();height=w.height();active=true;paletteReady=false;
   // Changing map dimensions must invalidate old slots even when epochs match.
   if(dimensionsChanged){
@@ -139,7 +148,7 @@ struct ArchitecturalFrameScope {
  ArchitecturalFrameScope(const ArchitecturalFrameScope&)=delete;
  ArchitecturalFrameScope& operator=(const ArchitecturalFrameScope&)=delete;
 };
-// Geometry is generated at most once per tile during a frame. Returning a
+// Geometry is generated at most once per tile until map rows change. Returning a
 // const reference avoids copying vectors in the portal and ceiling passes.
 const std::vector<ArchitectureBox>& cachedArchitectureSolids(const World& w,int x,int y){
  const int idx=architecturalQueryCache.index(w,x,y);
@@ -151,9 +160,9 @@ const std::vector<ArchitectureBox>& cachedArchitectureSolids(const World& w,int 
   return fallback;
  }
  const size_t i=size_t(idx);
- if(architecturalQueryCache.solidGeometryReady[i]!=architecturalQueryCache.frameEpoch){
+ if(architecturalQueryCache.solidGeometryReady[i]!=architecturalQueryCache.solidGeometryEpoch){
   architecturalQueryCache.solidGeometry[i]=architectureSolids(w,x,y);
-  architecturalQueryCache.solidGeometryReady[i]=architecturalQueryCache.frameEpoch;
+  architecturalQueryCache.solidGeometryReady[i]=architecturalQueryCache.solidGeometryEpoch;
  }
  return architecturalQueryCache.solidGeometry[i];
 }
