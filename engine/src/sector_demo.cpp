@@ -24,6 +24,8 @@
 #include <string>
 #include <cstring>
 #include <array>
+#include <bit>
+#include <unordered_map>
 #include <set>
 #include <iostream>
 #include <fstream>
@@ -947,6 +949,56 @@ public:
   return value.color;
  }
 };
+// A bounded CPU mesh cache for exact, immutable wall inputs. No GL resource
+// lifetime is involved: audit, colors and vertices still stream in the original
+// order. Doors or room-light changes naturally use a different exact key.
+struct WallMeshVertex {sector::V point;double z,u,vv;std::array<float,3> color;};
+using WallMeshKey=std::vector<std::uint64_t>;
+WallMeshKey wallMeshKey(sector::V a,sector::V b,double lowA,double lowB,double hiA,double hiB,
+                       bool basalt,bool flat,float r,float g,float bl,
+                       const std::vector<double>& xs,const std::vector<double>& ys){
+ WallMeshKey key;key.reserve(17+xs.size()+ys.size()+6*roomLights.size());
+ const auto append=[&](double value){key.push_back(std::bit_cast<std::uint64_t>(value));};
+ for(double value:{a.x,a.y,b.x,b.y,lowA,lowB,hiA,hiB,double(r),double(g),double(bl)})append(value);
+ key.push_back(basalt);key.push_back(flat);
+ key.push_back(xs.size());for(double value:xs)append(value);
+ key.push_back(ys.size());for(double value:ys)append(value);
+ key.push_back(roomLights.size());
+ for(const auto& light:roomLights){
+  for(double value:{light.position.x,light.position.y,light.height,double(light.red),double(light.green),double(light.blue)})append(value);
+ }
+ return key;
+}
+class StaticWallMeshCache {
+ struct Hash {
+  size_t operator()(const WallMeshKey& key) const noexcept {
+   size_t hash=0;for(auto value:key)hash^=std::hash<std::uint64_t>{}(value)+size_t(0x9e3779b9)+(hash<<6)+(hash>>2);
+   return hash;
+  }
+ };
+ std::unordered_map<WallMeshKey,std::vector<WallMeshVertex>,Hash> meshes_;
+ size_t vertices_=0,maxVertices_,maxEntries_;
+ std::uint32_t factory_=0,level_=0;bool hasLevel_=false;
+public:
+ size_t hits=0,builds=0;
+ explicit StaticWallMeshCache(size_t vertices=1000000,size_t entries=8192):maxVertices_(vertices),maxEntries_(entries){}
+ void beginLevel(std::uint32_t factory,std::uint32_t level){
+  if(hasLevel_&&factory==factory_&&level==level_)return;
+  meshes_.clear();vertices_=hits=builds=0;factory_=factory;level_=level;hasLevel_=true;
+ }
+ bool canReserve(size_t count) const {return meshes_.size()<maxEntries_&&count<=maxVertices_-vertices_;}
+ const std::vector<WallMeshVertex>* find(const WallMeshKey& key){
+  const auto it=meshes_.find(key);if(it==meshes_.end())return nullptr;
+  ++hits;return &it->second;
+ }
+ void retain(WallMeshKey key,std::vector<WallMeshVertex> mesh){
+  if(mesh.empty()||!canReserve(mesh.capacity()))return;
+  const auto count=mesh.capacity();const auto result=meshes_.emplace(std::move(key),std::move(mesh));
+  if(result.second){vertices_+=count;++builds;}
+ }
+ size_t vertices()const{return vertices_;}
+};
+StaticWallMeshCache staticWallMeshes;
 // v2.59.97: record WHO emitted each complete wall surface, not just raw
 // decoration vertices. This captures opaque backing, portal spandrels and
 // frames, including geometry that previously escaped architecture tracing.
@@ -1281,13 +1333,34 @@ void wallQuad(sector::V a,sector::V b,double lowA,double lowB,double hiA,double 
  // Previously every column restarted glBegin/glEnd, multiplying driver
  // calls by up to 32 for each of thousands of cathedral wall surfaces.
  // Geometry, ordering, UVs, lighting and portal apertures are unchanged.
+ // WALL_STATIC_MESH_BEGIN
+ // Large walls benefit from reusing positions, UVs and relief tint. Tiny
+ // quads and a saturated arena use the existing bounded rolling cache.
+ const size_t maxVertexCount=4*(wallCuts.size()-1)*(heightCuts.size()-1);
+ const bool eligible=!referenceDraw&&maxVertexCount>=128;
+ WallMeshKey meshKey;
+ const std::vector<WallMeshVertex>* cached=nullptr;
+ if(eligible){
+  meshKey=wallMeshKey(a,b,lowA,lowB,hiA,hiB,basalt,flatWallProbe,r,g,bl,wallCuts,heightCuts);
+  cached=staticWallMeshes.find(meshKey);
+ }
+ const auto submit=[](const WallMeshVertex& vertex){
+  glColor3f(vertex.color[0],vertex.color[1],vertex.color[2]);
+  glTexCoord2d(vertex.u,vertex.vv);v(vertex.point,vertex.z);
+ };
+ if(cached){
+  auditedBegin(GL_QUADS);for(const auto& vertex:*cached)submit(vertex);auditedEnd();
+ }else{
+ const bool retainMesh=eligible&&staticWallMeshes.canReserve(maxVertexCount);
+ std::vector<WallMeshVertex> recorded;if(retainMesh)recorded.reserve(maxVertexCount);
  WallLightingGridCache lighting;
  const auto emitWallVertex=[&](size_t column,size_t row,sector::V p,double z,double bottom,double top,double x){
   const auto color=lighting.sample(column,row,referenceDraw,[&](){
    return wallLightColor(p,z,flatWallProbe?.68f:r,flatWallProbe?.68f:g,flatWallProbe?.68f:bl,
                          basalt,flatWallProbe,bottom,top,bayPosition(p));
   });
-  glColor3f(color[0],color[1],color[2]);glTexCoord2d(masonryU(p,u*x),z*.28);v(p,z);
+  const WallMeshVertex vertex{p,z,masonryU(p,u*x),z*.28,color};
+  submit(vertex);if(retainMesh)recorded.push_back(vertex);
  };
  auditedBegin(GL_QUADS);
  for(size_t ix=0;ix+1<wallCuts.size();++ix){
@@ -1313,6 +1386,8 @@ void wallQuad(sector::V a,sector::V b,double lowA,double lowB,double hiA,double 
   }
  }
  auditedEnd();
+ if(retainMesh)staticWallMeshes.retain(std::move(meshKey),std::move(recorded));
+ }
  probeWallColor=oldProbeWall;
  // WallTextureState restores GL color, texture binding and enable state.
 }
@@ -4721,7 +4796,7 @@ static bool sectorPortalHeadersVisible=true; // F12: upper portal masonry diagno
 static bool sectorSolidWallsVisible=true; // F13: isolate solid backing walls (visual diagnostic only)
 static bool sectorVaultSeamsVisible=true; // F11: shared vault seam diagnostic
 static constexpr const char* sectorBuildIdentity=RETRO_FPS_IDENTITY;
-void render(const sector::Game& game,double pitch,double eyeHeight,int width,int height,const Art& art,const Settings& settings,double animation,double flash){const auto& w=game.world;auto p=game.player;double angle=game.yaw;glViewport(0,0,width,height);glClearColor(.06f,.10f,.16f,1);
+void render(const sector::Game& game,double pitch,double eyeHeight,int width,int height,const Art& art,const Settings& settings,double animation,double flash){staticWallMeshes.beginLevel(game.factorySeed,game.seed);const auto& w=game.world;auto p=game.player;double angle=game.yaw;glViewport(0,0,width,height);glClearColor(.06f,.10f,.16f,1);
  if(surfaceOwnerProbe()){
   glClearStencil(0);glStencilMask(0xFF);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_STENCIL_BUFFER_BIT);
   glEnable(GL_STENCIL_TEST);glStencilOp(GL_KEEP,GL_KEEP,GL_REPLACE);setStencilOwner("unscoped");

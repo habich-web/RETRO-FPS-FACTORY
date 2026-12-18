@@ -81,3 +81,16 @@ The production-code probe compares complete vertex/UV/color streams for lit/unli
 basalt/industrial, normal/flat and reversed sloped walls, validates cache stamps and
 future oversized row fallback. Native Windows and same-machine FPS measurement are
 separate required checks.
+
+### Persistent sector wall meshes (issue #100)
+
+Large wall batches now retain an exact CPU mesh (positions, UVs and relief/lamp
+colors) across renders of the same level. Exact bit-pattern keys cover clipped
+geometry, cut positions, material/probe flags, base color and all active room
+lights. Changed geometry or light values cannot reuse an old mesh; factory/level
+changes release the cache. A 1,000,000 reserved-vertex and 8,192-entry cap bounds
+storage; small or over-budget walls retain the rolling-column path. All vertices
+still pass through the original audit, GL and submission counters, and the
+reference renderer bypasses this cache. Regression captures compare the exact
+reference stream to first and subsequent cached draws and verify light/probe/
+geometry invalidation and capacity handling. No measured FPS uplift is claimed.

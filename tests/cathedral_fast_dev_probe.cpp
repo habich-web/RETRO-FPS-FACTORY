@@ -7,6 +7,9 @@
 #include <limits>
 #include <string>
 #include <array>
+#include <bit>
+#include <cstdint>
+#include <unordered_map>
 using std::size_t;
 void check(bool ok,const char* message){if(!ok){std::fprintf(stderr,"FAIL: %s\n",message);std::exit(1);}}
 bool near(double a,double b){return std::abs(a-b)<1e-8;}
@@ -66,6 +69,36 @@ void wallLightingGrid(){
    check(capture(true)==capture(false),"exact wall positions UVs and lighting under cache");
   }
  }
+ // Exercise the real persistent path: unchanged second draw must hit, and
+ // reference replay must bypass the persistent cache without changing output.
+ staticWallMeshes.beginLevel(100,200);
+ roomLights={{{2.,3.},4.,.20f,.34f,.48f}};
+ const std::vector<double> xs{0.,.1,.2,.3,.4,.5,.6,.7,.8,.9,1.};
+ const std::vector<double> ys{0.,.1,.2,.3,.4,.5,.6,.7,.8,.9,1.};
+ auto capture=[&](bool ref,bool flat=false,double high=12.){
+  batchOpen=false;batchBegins=0;batchVertices.clear();
+  wallGrid({-3.,1.},{14.,7.},-2.,1.,7.,high,xs,ys,true,flat,ref);
+  check(!batchOpen&&batchBegins==1&&!batchVertices.empty(),"persistent wall stream complete");
+  return batchVertices;
+ };
+ const auto reference=capture(true);
+ check(staticWallMeshes.hits==0&&staticWallMeshes.builds==0,"reference bypasses persistent mesh");
+ check(capture(false)==reference&&staticWallMeshes.builds==1,"first actual grid memoized exactly");
+ check(capture(false)==reference&&staticWallMeshes.hits==1,"second draw reuses full identical mesh");
+ staticWallMeshes.beginLevel(100,200);
+ check(capture(false)==reference&&staticWallMeshes.hits==2,"same level retains mesh across frames");
+ roomLights[0].red=.74f;
+ check(capture(false)==capture(true)&&staticWallMeshes.builds==2,"changed lamp cannot reuse prior color");
+ check(capture(false,true)==capture(true,true)&&staticWallMeshes.builds==3,"flat probe is separate cache input");
+ check(capture(false,false,13.)==capture(true,false,13.)&&staticWallMeshes.builds==4,"mutated sloped endpoint cannot reuse geometry");
+ staticWallMeshes.beginLevel(100,201);
+ check(staticWallMeshes.vertices()==0&&staticWallMeshes.hits==0&&staticWallMeshes.builds==0,"new level clears mesh cache");
+ StaticWallMeshCache limited(4,1);
+ std::vector<WallMeshVertex> vertices(4);
+ limited.retain({1},vertices);
+ check(limited.vertices()==4&&limited.find({1})&&!limited.canReserve(1),"cache has a strict entry/vertex budget");
+ limited.retain({2},vertices);
+ check(!limited.find({2})&&limited.vertices()==4,"full cache gracefully rejects new meshes");
  // Dense grid: 48 x 30 cells, same four vertices/cell, 49 x 31 unique
  // shades rather than 5760 evaluations. Test rolling columns + row fallback.
  WallLightingGridCache cache;

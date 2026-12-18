@@ -69,7 +69,7 @@ def run(case):
     threshold_scope = sector[sector.index('    // v2.99: Recessed cross-joints'):]
     threshold = section(threshold_scope, '    if(blockCount>1){', '    // v2.299: Restore every mutated state')
     wall_lighting = section(sector, 'struct RoomLight {', '// v2.59.97: record WHO')
-    wall_grid = section(sector, ' WallLightingGridCache lighting;', ' probeWallColor=oldProbeWall;')
+    wall_grid = section(sector, ' // WALL_STATIC_MESH_BEGIN', ' probeWallColor=oldProbeWall;')
     source = (ROOT/'tests/cathedral_fast_dev_probe.cpp').read_text()
     source = source.replace('// WALL_LIGHTING', wall_lighting).replace('// WALL_GRID', wall_grid)
     source = source.replace('// SPRINGLINE_BATCH', springline).replace('// THRESHOLD_BATCH', threshold)
