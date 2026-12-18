@@ -40,15 +40,19 @@ def native_probe(root, name):
         subprocess.run(compiler+args, cwd=directory, check=True, timeout=60, capture_output=True, text=True)
         subprocess.run([str(exe)], check=True, timeout=15, capture_output=True, text=True)
     finally:
-        for attempt in range(6):
-            try:
-                shutil.rmtree(directory)
+        cleanup_probe(directory)
+
+
+def cleanup_probe(directory):
+    for attempt in range(6):
+        try:
+            shutil.rmtree(directory)
+            break
+        except PermissionError:
+            if attempt == 5:
+                print(f'WARNING: temporary probe cleanup deferred: {directory}')
                 break
-            except PermissionError:
-                if attempt == 5:
-                    print(f'WARNING: temporary probe cleanup deferred: {directory}')
-                    break
-                time.sleep(0.5 * (attempt + 1))
+            time.sleep(0.5 * (attempt + 1))
 
 
 def audit(root=None):
