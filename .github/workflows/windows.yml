@@ -38,6 +38,19 @@ jobs:
         env:
           SDL_AUDIO_DRIVER: dummy
         run: python tools/cathedral_sweep.py build/Release/retro_fps_sector_demo.exe evidence ${{ github.event_name == 'workflow_dispatch' && '--full' || '--quick' }}
+      - name: Compare legacy and indexed vault rendering
+        id: vault_ab
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          SDL_AUDIO_DRIVER: dummy
+        run: python tools/compare_vault_renderers.py build/Release/retro_fps_sector_demo.exe vault-ab
+      - name: Upload vault A/B evidence
+        if: always() && github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vault-renderer-ab
+          path: vault-ab/
+          if-no-files-found: warn
       - name: Upload cathedral evidence
         uses: actions/upload-artifact@v4
         if: always()
@@ -51,6 +64,7 @@ jobs:
         env:
           AGENT_RESULT: ${{ steps.agent_tests.outcome }}
           CTEST_RESULT: ${{ steps.ctest.outcome }}
+          VAULT_AB_RESULT: ${{ steps.vault_ab.outcome }}
           CATHEDRAL_RESULT: ${{ steps.cathedral.outcome }}
         run: |
           @(
@@ -61,6 +75,7 @@ jobs:
             "| Agent regression tests | $env:AGENT_RESULT |"
             "| CTest | $env:CTEST_RESULT |"
             "| Cathedral visibility sweep | $env:CATHEDRAL_RESULT |"
+            "| Indexed vault A/B | $env:VAULT_AB_RESULT |"
             ''
             'A successful build is not proof of visual quality or gameplay FPS.'
             'Checks marked skipped were not verified.'
