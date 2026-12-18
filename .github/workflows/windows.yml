@@ -38,6 +38,19 @@ jobs:
         env:
           SDL_AUDIO_DRIVER: dummy
         run: python tools/cathedral_sweep.py build/Release/retro_fps_sector_demo.exe evidence ${{ github.event_name == 'workflow_dispatch' && '--full' || '--quick' }}
+      - name: Compare legacy and indexed vault rendering
+        id: vault_ab
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          SDL_AUDIO_DRIVER: dummy
+        run: python tools/compare_vault_renderers.py build/Release/retro_fps_sector_demo.exe vault-ab
+      - name: Upload vault A/B evidence
+        if: always() && github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vault-renderer-ab
+          path: vault-ab/
+          if-no-files-found: warn
       - name: Upload cathedral evidence
         uses: actions/upload-artifact@v4
         if: always()
