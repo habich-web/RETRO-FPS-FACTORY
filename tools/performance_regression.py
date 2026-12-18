@@ -51,7 +51,7 @@ def read_sample(path, seed, frames):
         dimensions.add((int(row['width']), int(row['height'])))
         for key in METRICS:
             value = float(row[key])
-            if not math.isfinite(value) or value < 0:
+            if not math.isfinite(value) or value < 0 or (key == 'frame_ms' and value == 0):
                 raise ValueError(f'invalid {key}')
             values[key].append(value)
     if len(dimensions) != 1 or min(next(iter(dimensions))) <= 0:
