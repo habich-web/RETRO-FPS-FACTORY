@@ -5,6 +5,14 @@
 
 static void check(bool value){if(!value)std::abort();}
 int main(){
+ sector::World tiny;
+ tiny.rooms.resize(2);
+ tiny.rooms[0].kind=72;
+ tiny.rooms[0].walls.push_back({{0,0},{0,0},1});
+ tiny.rooms[1].walls.push_back({{0,0},{0,.02},0});
+ check(!cathedral::thresholdMasonry(tiny,{},1));
+ tiny.rooms[0].walls[0].b={0,.02};
+ check(cathedral::thresholdMasonry(tiny,{},1));
  check(cathedral::lightFalloff(0,0,0)>cathedral::lightFalloff(6,0,0));
  check(cathedral::lightFalloff(12,0,0)==0.f);
  check(cathedral::lightFalloff(100,0,0)==0.f);
