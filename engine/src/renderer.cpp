@@ -2991,20 +2991,59 @@ void drawMonumentalCathedral(const World& w,int x,int y,int palette,float light)
   sample.b=brightness*float(std::clamp((.72+stoneCool)*base+.025*warm+.15*cool,0.,1.));
   sample.x=cx+u*vaultHalf;sample.y=vaultHeight(u,v);sample.z=cy+v*vaultHalf;
  }
- const auto emitVaultSample=[&](int ix,int iy){
-  const VaultSample& sample=vaultSamples[iy][ix];
-  glColor3f(sample.r,sample.g,sample.b);
-  vertex(sample.x,sample.y,sample.z);
- };
- // v2.224: explicit triangle split makes the roof interpolation deterministic.
- // Primary ribs sample the same two triangles instead of a bilinear patch
- // which may differ from the rasterized non-planar GL_QUADS surface.
- flushStoneBatch();glBegin(GL_TRIANGLES);
- for(int iy=0;iy<kVaultTiles;++iy)for(int ix=0;ix<kVaultTiles;++ix){
-  emitVaultSample(ix,iy); emitVaultSample(ix+1,iy); emitVaultSample(ix+1,iy+1);
-  emitVaultSample(ix,iy); emitVaultSample(ix+1,iy+1); emitVaultSample(ix,iy+1);
+ // Renderer mode is fixed for the process; avoid environment lookups per vault.
+ static const bool indexedVaultEnabled=[](){
+  const char* indexedVault=std::getenv("RETRO_FPS_INDEXED_VAULT");
+  return indexedVault&&std::strcmp(indexedVault,"1")==0;
+ }();
+ if(indexedVaultEnabled){
+ // Submit indexed triangles from the existing unique vertex lattice.
+ // Client arrays are supported by the existing OpenGL 2.1 compatibility context.
+ static_assert((kVaultTiles+1)*(kVaultTiles+1)<=65536);
+ static const auto indices=[](){
+  std::array<GLushort,kVaultTiles*kVaultTiles*6> result{};
+  size_t n=0;
+  for(int iy=0;iy<kVaultTiles;++iy)for(int ix=0;ix<kVaultTiles;++ix){
+   const auto a=GLushort(iy*(kVaultTiles+1)+ix);
+   const auto b=GLushort(a+1),c=GLushort(a+kVaultTiles+2),d=GLushort(a+kVaultTiles+1);
+   result[n++]=a;result[n++]=b;result[n++]=c;
+   result[n++]=a;result[n++]=c;result[n++]=d;
+  }
+  return result;
+ }();
+ struct VaultArrayVertex {double x,y,z;float r,g,b;};
+ std::array<VaultArrayVertex,(kVaultTiles+1)*(kVaultTiles+1)> vertices{};
+ for(int iy=0;iy<=kVaultTiles;++iy)for(int ix=0;ix<=kVaultTiles;++ix){
+  const auto& p=vaultSamples[iy][ix];
+  vertices[iy*(kVaultTiles+1)+ix]={p.x,p.y,-p.z,p.r,p.g,p.b};
  }
- glEnd();
+ flushStoneBatch();
+ glPushClientAttrib(GL_CLIENT_VERTEX_ARRAY_BIT);
+ glDisableClientState(GL_NORMAL_ARRAY);
+ glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+ glDisableClientState(GL_INDEX_ARRAY);
+ glDisableClientState(GL_EDGE_FLAG_ARRAY);
+ glEnableClientState(GL_VERTEX_ARRAY);
+ glEnableClientState(GL_COLOR_ARRAY);
+ glVertexPointer(3,GL_DOUBLE,sizeof(VaultArrayVertex),&vertices[0].x);
+ glColorPointer(3,GL_FLOAT,sizeof(VaultArrayVertex),&vertices[0].r);
+ glDrawElements(GL_TRIANGLES,GLsizei(indices.size()),GL_UNSIGNED_SHORT,indices.data());
+ glPopClientAttrib();
+ // Array draws leave current color unspecified; match the last legacy vertex.
+ const auto& last=vaultSamples[kVaultTiles][kVaultTiles-1];
+ glColor3f(last.r,last.g,last.b);
+ }else{
+  flushStoneBatch();glBegin(GL_TRIANGLES);
+  const auto emit=[&](int ix,int iy){
+   const auto& p=vaultSamples[iy][ix];
+   glColor3f(p.r,p.g,p.b);vertex(p.x,p.y,p.z);
+  };
+  for(int iy=0;iy<kVaultTiles;++iy)for(int ix=0;ix<kVaultTiles;++ix){
+   emit(ix,iy);emit(ix+1,iy);emit(ix+1,iy+1);
+   emit(ix,iy);emit(ix+1,iy+1);emit(ix,iy+1);
+  }
+  glEnd();
+ }
  // v2.225: one authoritative triangle-mesh height query for both
  // decorative mortar and primary load-bearing ribs. The roof is made of
  // triangles, so analytic or bilinear sampling can float above its facets.
