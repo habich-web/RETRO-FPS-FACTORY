@@ -1832,23 +1832,31 @@ void drawVaultedCeiling(const World& w,int x,int y,int palette,float light){
  glDisable(GL_TEXTURE_2D);
  // v1.17: continuous segmented pointed ribs, paired springers and a boss.
  // All parts remain decorative and above the playable collision volume.
- const auto ribHeight=[](double t){
-  const double d=std::abs(2.0*t-1.0);
-  return .846 + .108*(1.0-d*d)*(1.0-.16*d);
- };
- const int segments=20;
+ constexpr int segments=20;
+ struct RibSegment {double t0,t1,lo,hi;float shade;};
+ static const auto profile=[](){
+  std::array<RibSegment,segments> result{};
+  const auto ribHeight=[](double t){
+   const double d=std::abs(2.0*t-1.0);
+   return .846 + .108*(1.0-d*d)*(1.0-.16*d);
+  };
+  for(int i=0;i<segments;++i){
+   const double t0=double(i)/segments,t1=double(i+1)/segments;
+   const double h0=ribHeight(t0),h1=ribHeight(t1);
+   const double mid=(t0+t1)*.5;
+   result[i]={t0,t1,std::min(h0,h1)-.011,std::max(h0,h1)+.007,float(.72+.22*(1.-std::abs(2.*mid-1.)))};
+  }
+  return result;
+ }();
+ const bool ceilingProbe=geometryProbeMode()==2;
  // v2.455: batch all 91 decorative cuboids in one immediate-mode call.
  glBegin(GL_QUADS);
  for(int axis=0;axis<2;++axis){
   for(int band=0;band<2;++band){
    const double anchor=band==0?.145:.855;
    for(int i=0;i<segments;++i){
-    const double t0=double(i)/segments,t1=double(i+1)/segments;
-    const double h0=ribHeight(t0),h1=ribHeight(t1);
-    const double lo=std::min(h0,h1)-.011,hi=std::max(h0,h1)+.007;
-    const double mid=(t0+t1)*.5;
-    const float shade=float(.72+.22*(1.-std::abs(2.*mid-1.)));
-    if(geometryProbeMode()==2)glColor3f(1.f,0.f,0.f);
+    const auto& [t0,t1,lo,hi,shade]=profile[i];
+    if(ceilingProbe)glColor3f(1.f,0.f,0.f);
     else glColor3f(.48f*intensity*shade,.51f*intensity*shade,.56f*intensity*shade);
     if(axis==0)emitArchitecturalBox(x+t0,lo,y+anchor-.018,x+t1,hi,y+anchor+.018);
     else emitArchitecturalBox(x+anchor-.018,lo,y+t0,x+anchor+.018,hi,y+t1);
