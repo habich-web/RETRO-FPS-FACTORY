@@ -8,10 +8,16 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - run: python -m unittest discover -s tools -p "test_agent*.py"
-      - run: cmake -S . -B build -A x64 -DRFF_FETCH_SDL3=ON -DBUILD_TESTING=ON
-      - run: cmake --build build --config Release --parallel 2
-      - run: ctest --test-dir build -C Release --output-on-failure --timeout 120 --no-tests=error
+      - name: Agent regression tests
+        id: agent_tests
+        run: python -m unittest discover -s tools -p "test_agent*.py"
+      - name: Configure Windows build
+        run: cmake -S . -B build -A x64 -DRFF_FETCH_SDL3=ON -DBUILD_TESTING=ON
+      - name: Build game
+        run: cmake --build build --config Release --parallel 2
+      - name: CTest regression suite
+        id: ctest
+        run: ctest --test-dir build -C Release --output-on-failure --timeout 120 --no-tests=error
       - name: Package sector game
         uses: actions/upload-artifact@v4
         with:
@@ -21,12 +27,36 @@ jobs:
             build/Release/SDL3.dll
             build/Release/assets
             build/Release/games
+          if-no-files-found: error
       - name: Measure cathedral visibility
+        id: cathedral
         env:
           SDL_AUDIO_DRIVER: dummy
         run: python tools/cathedral_sweep.py build/Release/retro_fps_sector_demo.exe evidence ${{ github.event_name == 'workflow_dispatch' && '--full' || '--quick' }}
-      - uses: actions/upload-artifact@v4
+      - name: Upload cathedral evidence
+        uses: actions/upload-artifact@v4
         if: always()
         with:
           name: cathedral-evidence
           path: evidence/
+          if-no-files-found: warn
+      - name: Summarize verified checks
+        if: always()
+        shell: pwsh
+        env:
+          AGENT_RESULT: ${{ steps.agent_tests.outcome }}
+          CTEST_RESULT: ${{ steps.ctest.outcome }}
+          CATHEDRAL_RESULT: ${{ steps.cathedral.outcome }}
+        run: |
+          @(
+            '## Retro FPS Factory — verification'
+            ''
+            '| Check | Result |'
+            '| --- | --- |'
+            "| Agent regression tests | $env:AGENT_RESULT |"
+            "| CTest | $env:CTEST_RESULT |"
+            "| Cathedral visibility sweep | $env:CATHEDRAL_RESULT |"
+            ''
+            'A successful build is not proof of visual quality or gameplay FPS.'
+            'Checks marked skipped were not verified.'
+          ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
