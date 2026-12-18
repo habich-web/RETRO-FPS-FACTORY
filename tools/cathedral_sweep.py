@@ -162,8 +162,14 @@ def compare_pull_request(folder, quick):
         raise ValueError(f'Checkout SHA mismatch: expected {checkout}, got {actual}')
     parents = subprocess.check_output(['git', 'cat-file', '-p', 'HEAD'], cwd=repo,
                                       text=True).split('\n\n', 1)[0].splitlines()
-    if [line[7:] for line in parents if line.startswith('parent ')] != [base, head]:
-        raise ValueError(f'Checkout is not the expected PR merge: expected {[base, head]}, got {[line[7:] for line in parents if line.startswith("parent ")]}')
+    merge_parents = [line[7:] for line in parents if line.startswith('parent ')]
+    if len(merge_parents) != 2 or merge_parents[1] != head:
+        raise ValueError(f'Unexpected PR merge parents: {merge_parents}')
+    # GitHub can regenerate the merge against a newer base than the event payload.
+    # Compare against the actual first parent of the verified triggering merge.
+    base = merge_parents[0]
+    if not re.fullmatch('[0-9a-f]{40}', base):
+        raise ValueError('Invalid merge base')
     subprocess.run(['git', 'fetch', '--no-tags', '--depth=1', 'origin', base],
                    cwd=repo, check=True, timeout=180)
     with tempfile.TemporaryDirectory() as tmp:
