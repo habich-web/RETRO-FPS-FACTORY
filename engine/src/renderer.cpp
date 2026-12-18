@@ -4188,7 +4188,8 @@ void renderScene(const World& w,const Player& p,const Combat& combat,int width,i
  const ArchitecturalDetailView detailView(topPlane/nearPlane,double(width)/double(height),p.pitch);
  // v2.486: diagnostic flags are invariant for this render call. The former
  // per-tile getenv/strcmp path was invoked thousands of times per frame.
- const bool preserveAllOrnaments=gArchitectureDiagnosticMode!=0 || geometryProbeMode()!=0;
+ const int frameGeometryProbeMode=geometryProbeMode();
+ const bool preserveAllOrnaments=gArchitectureDiagnosticMode!=0 || frameGeometryProbeMode!=0;
  const int drawMinX=std::max(0,int(std::floor(p.x))-kWorldDrawMargin);
  const int drawMaxX=std::min(w.width(),int(std::floor(p.x))+kWorldDrawMargin+1);
  const int drawMinY=std::max(0,int(std::floor(p.y))-kWorldDrawMargin);
@@ -4310,7 +4311,7 @@ void renderScene(const World& w,const Player& p,const Combat& combat,int width,i
    // v2.495: only the opaque base wall uses this procedural point-light
    // sample. Enclosed walls and F9 backing diagnostics emit no base wall.
    const bool emitOpaqueWallBacking=gArchitectureDiagnosticMode!=2 && wallHasExposedFace;
-   const int wallProbeMode=geometryProbeMode();
+   const int wallProbeMode=frameGeometryProbeMode;
    const auto pointLight=emitOpaqueWallBacking && wallProbeMode!=1
       ? ProceduralLighting::sample(float(x)+.5f,float(y)+.5f,unsigned(combat.profile.palette))
       : decltype(ProceduralLighting::sample(0.f,0.f,0u)){1.f,1.f,1.f};
