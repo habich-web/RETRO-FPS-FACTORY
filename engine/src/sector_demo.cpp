@@ -4714,13 +4714,15 @@ void render(const sector::Game& game,double pitch,double eyeHeight,int width,int
   // v1.05: size-aware atmospheric perspective preserves distant arcade silhouettes.
   const auto& chamber=w.rooms[atmosphereRoom];
   double minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9;
+  bool validAtmosphereBounds=!chamber.walls.empty();
   for(const auto& wall:chamber.walls){
+   if(!std::isfinite(wall.a.x)||!std::isfinite(wall.a.y)||!std::isfinite(wall.b.x)||!std::isfinite(wall.b.y)){validAtmosphereBounds=false;break;}
    minX=std::min(minX,std::min(wall.a.x,wall.b.x));
    maxX=std::max(maxX,std::max(wall.a.x,wall.b.x));
    minY=std::min(minY,std::min(wall.a.y,wall.b.y));
    maxY=std::max(maxY,std::max(wall.a.y,wall.b.y));
   }
-  const auto atmosphere=cathedral::atmosphere(maxX-minX,maxY-minY,
+  const auto atmosphere=cathedral::atmosphere(validAtmosphereBounds?maxX-minX:0.0,validAtmosphereBounds?maxY-minY:0.0,
                                               chamber.ceil-chamber.floor,game.factorySeed);
   const GLfloat haze[4]={atmosphere.red,atmosphere.green,atmosphere.blue,1.f};
   glEnable(GL_FOG);glFogi(GL_FOG_MODE,GL_LINEAR);
