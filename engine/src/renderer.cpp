@@ -2991,8 +2991,12 @@ void drawMonumentalCathedral(const World& w,int x,int y,int palette,float light)
   sample.b=brightness*float(std::clamp((.72+stoneCool)*base+.025*warm+.15*cool,0.,1.));
   sample.x=cx+u*vaultHalf;sample.y=vaultHeight(u,v);sample.z=cy+v*vaultHalf;
  }
- const char* indexedVault=std::getenv("RETRO_FPS_INDEXED_VAULT");
- if(indexedVault&&std::strcmp(indexedVault,"1")==0){
+ // Renderer mode is fixed for the process; avoid environment lookups per vault.
+ static const bool indexedVaultEnabled=[](){
+  const char* indexedVault=std::getenv("RETRO_FPS_INDEXED_VAULT");
+  return indexedVault&&std::strcmp(indexedVault,"1")==0;
+ }();
+ if(indexedVaultEnabled){
  // Submit indexed triangles from the existing unique vertex lattice.
  // Client arrays are supported by the existing OpenGL 2.1 compatibility context.
  static_assert((kVaultTiles+1)*(kVaultTiles+1)<=65536);
