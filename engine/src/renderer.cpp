@@ -497,6 +497,7 @@ void drawWideRoomTransition(const World& w,int x,int y){
  // arch profiles stopped at the threshold plane and looked disconnected
  // from the ceiling when seen obliquely. The ribs extend into both rooms,
  // but remain in the upper 10% of the one-unit-tall sector.
+ glBegin(GL_QUADS);
  for(int face=0;face<2;++face){
   const double d=face==0?depth0-.24:depth1+.24;
   for(int side=0;side<2;++side){
@@ -510,10 +511,11 @@ void drawWideRoomTransition(const World& w,int x,int y){
     const double z0=.865+.072*t0,z1=.865+.072*t1;
     const float tone=course==1?.60f:.69f;
     masonryColor(tone,tone*.95f,tone*.87f);
-    portalVoussoir(u0,u1,z0,z1,d-.055,d+.055,.024,alongX);
+    portalVoussoir(u0,u1,z0,z1,d-.055,d+.055,.024,alongX,true);
    }
   }
  }
+ glEnd();
  // The central ceiling spine runs through the threshold and projects
  // beyond its faces, providing a continuous visual load path to the vault.
  masonryColor(.66f,.64f,.60f);
@@ -574,12 +576,13 @@ void drawWideRoomTransition(const World& w,int x,int y){
  // v2.440: diagonal ribs follow the pointed opening rather than
  // spanning it with an opaque horizontal stripe. They are thin
  // face-mounted relief and leave the central walkable span clear.
+ glBegin(GL_QUADS);
  for(int face=0;face<2;++face){
   const double d=face==0?depth0-.028:depth1+.028;
   for(int side=0;side<2;++side){
    const double edge=side?end:start;
    masonryColor(.74f,.69f,.61f);
-   portalVoussoir(edge,middle,.80,.925,d-.016,d+.016,.012,alongX);
+   portalVoussoir(edge,middle,.80,.925,d-.016,d+.016,.012,alongX,true);
   }
  }
  // Three large voussoir-like relief blocks on each side, not dozens of
@@ -591,9 +594,10 @@ void drawWideRoomTransition(const World& w,int x,int y){
    const double u0=edge+(middle-edge)*t0,u1=edge+(middle-edge)*t1;
    const double z0=.80+.125*t0,z1=.80+.125*t1;
    masonryColor(i%2?.60f:.68f,i%2?.58f:.65f,i%2?.56f:.61f);
-   portalVoussoir(u0,u1,z0,z1,depth0-.015,depth1+.015,.012,alongX);
+   portalVoussoir(u0,u1,z0,z1,depth0-.015,depth1+.015,.012,alongX,true);
   }
  }
+ glEnd();
  // One GL_QUADS batch for all opaque textured cuboids in this portal.
  // OpenGL's depth buffer resolves their intersections with the arch prisms.
  if(!masonry.empty()){
@@ -1832,23 +1836,31 @@ void drawVaultedCeiling(const World& w,int x,int y,int palette,float light){
  glDisable(GL_TEXTURE_2D);
  // v1.17: continuous segmented pointed ribs, paired springers and a boss.
  // All parts remain decorative and above the playable collision volume.
- const auto ribHeight=[](double t){
-  const double d=std::abs(2.0*t-1.0);
-  return .846 + .108*(1.0-d*d)*(1.0-.16*d);
- };
- const int segments=20;
+ constexpr int segments=20;
+ struct RibSegment {double t0,t1,lo,hi;float shade;};
+ static const auto profile=[](){
+  std::array<RibSegment,segments> result{};
+  const auto ribHeight=[](double t){
+   const double d=std::abs(2.0*t-1.0);
+   return .846 + .108*(1.0-d*d)*(1.0-.16*d);
+  };
+  for(int i=0;i<segments;++i){
+   const double t0=double(i)/segments,t1=double(i+1)/segments;
+   const double h0=ribHeight(t0),h1=ribHeight(t1);
+   const double mid=(t0+t1)*.5;
+   result[i]={t0,t1,std::min(h0,h1)-.011,std::max(h0,h1)+.007,float(.72+.22*(1.-std::abs(2.*mid-1.)))};
+  }
+  return result;
+ }();
+ const bool ceilingProbe=geometryProbeMode()==2;
  // v2.455: batch all 91 decorative cuboids in one immediate-mode call.
  glBegin(GL_QUADS);
  for(int axis=0;axis<2;++axis){
   for(int band=0;band<2;++band){
    const double anchor=band==0?.145:.855;
    for(int i=0;i<segments;++i){
-    const double t0=double(i)/segments,t1=double(i+1)/segments;
-    const double h0=ribHeight(t0),h1=ribHeight(t1);
-    const double lo=std::min(h0,h1)-.011,hi=std::max(h0,h1)+.007;
-    const double mid=(t0+t1)*.5;
-    const float shade=float(.72+.22*(1.-std::abs(2.*mid-1.)));
-    if(geometryProbeMode()==2)glColor3f(1.f,0.f,0.f);
+    const auto& [t0,t1,lo,hi,shade]=profile[i];
+    if(ceilingProbe)glColor3f(1.f,0.f,0.f);
     else glColor3f(.48f*intensity*shade,.51f*intensity*shade,.56f*intensity*shade);
     if(axis==0)emitArchitecturalBox(x+t0,lo,y+anchor-.018,x+t1,hi,y+anchor+.018);
     else emitArchitecturalBox(x+anchor-.018,lo,y+t0,x+anchor+.018,hi,y+t1);
@@ -1884,6 +1896,20 @@ void drawGrandRoofSpan(const World& w,int x,int y,int palette,float light){
  const unsigned seed=fixtureHash(x/5,y/5,palette);
  const int style=int(seed%3u);
  const float brightness=std::clamp(light,.25f,1.15f);
+ struct SpanSegment {double a,b,bottom,top;float shade;};
+ static const auto profiles=[](){
+  std::array<std::array<SpanSegment,20>,3> result{};
+  for(int style=0;style<3;++style)for(int step=0;step<20;++step){
+   const double a=-2.4+step*.24,b=a+.24;
+   const auto elevation=[&](double t){
+    const double n=std::abs(t)/2.4;
+    return .855+.115*(style==0?1.-n*n:style==1?1.-n:std::sqrt(std::max(0.,1.-n*n)));
+   };
+   result[style][step]={a,b,std::min(elevation(a),elevation(b))-.018,
+     std::max(elevation(a),elevation(b))+.012,float(.60+.30*(1.-std::abs((a+b)/4.8)))};
+  }
+  return result;
+ }();
  glDisable(GL_TEXTURE_2D);
  // v2.456: one GL_QUADS submission for all cuboids in this roof assembly.
  glBegin(GL_QUADS);
@@ -1892,14 +1918,8 @@ void drawGrandRoofSpan(const World& w,int x,int y,int palette,float light){
   for(int lane=0;lane<2;++lane){
    const double fixed=lane==0?-1.7:1.7;
    for(int step=0;step<20;++step){
-    const double a=-2.4+step*.24,b=a+.24;
-    const auto elevation=[&](double t){
-     const double n=std::abs(t)/2.4;
-     return .855+.115*(style==0?1.-n*n:style==1?1.-n:std::sqrt(std::max(0.,1.-n*n)));
-    };
-    const double bottom=std::min(elevation(a),elevation(b))-.018;
-    const double top=std::max(elevation(a),elevation(b))+.012;
-    const float shade=brightness*float(.60+.30*(1.-std::abs((a+b)/4.8)));
+    const auto& [a,b,bottom,top,baseShade]=profiles[style][step];
+    const float shade=brightness*baseShade;
     glColor3f(.46f*shade,.52f*shade,.60f*shade);
     if(axis==0)emitArchitecturalBox(x+.5+a,bottom,y+.5+fixed-.055,x+.5+b,top,y+.5+fixed+.055);
     else emitArchitecturalBox(x+.5+fixed-.055,bottom,y+.5+a,x+.5+fixed+.055,top,y+.5+b);
@@ -1928,13 +1948,10 @@ void drawMonumentalArcade(const World& w,int x,int y,int palette,float light){
  const int profile=int(seed%4u);
  const float lit=std::clamp(light,.28f,1.12f);
  const double cx=x+.5,cy=y+.5;
- glDisable(GL_TEXTURE_2D);
- // v2.456: one GL_QUADS submission for all cuboids in this roof assembly.
- glBegin(GL_QUADS);
- // Four parallel flying ribs in each axis create a monumental overhead nave.
- for(int axis=0;axis<2;++axis)for(int lane=-1;lane<=1;lane+=2){
-  const double offset=lane*2.38;
-  for(int segment=0;segment<28;++segment){
+ struct ArcadeSegment {double a,b,low,high;float shade;};
+ static const auto profiles=[](){
+  std::array<std::array<ArcadeSegment,28>,4> result{};
+  for(int profile=0;profile<4;++profile)for(int segment=0;segment<28;++segment){
    const double a=-3.38+segment*(6.76/28.0);
    const double b=-3.38+(segment+1)*(6.76/28.0);
    const auto height=[&](double t){
@@ -1944,7 +1961,19 @@ void drawMonumentalArcade(const World& w,int x,int y,int palette,float light){
    };
    const double low=std::min(height(a),height(b))-.014;
    const double high=std::max(height(a),height(b))+.012;
-   const float shade=lit*float(.54+.32*(1.-std::abs((a+b)/6.76)));
+   result[profile][segment]={a,b,low,high,float(.54+.32*(1.-std::abs((a+b)/6.76)))};
+  }
+  return result;
+ }();
+ glDisable(GL_TEXTURE_2D);
+ // v2.456: one GL_QUADS submission for all cuboids in this roof assembly.
+ glBegin(GL_QUADS);
+ // Four parallel flying ribs in each axis create a monumental overhead nave.
+ for(int axis=0;axis<2;++axis)for(int lane=-1;lane<=1;lane+=2){
+  const double offset=lane*2.38;
+  for(int segment=0;segment<28;++segment){
+   const auto& [a,b,low,high,baseShade]=profiles[profile][segment];
+   const float shade=lit*baseShade;
    glColor3f(.51f*shade,.56f*shade,.63f*shade);
    if(axis==0)emitArchitecturalBox(cx+a,low,cy+offset-.085,cx+b,high,cy+offset+.085);
    else emitArchitecturalBox(cx+offset-.085,low,cy+a,cx+offset+.085,high,cy+b);
