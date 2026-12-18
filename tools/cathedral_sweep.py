@@ -157,10 +157,13 @@ def compare_pull_request(folder, quick):
     if not all(re.fullmatch('[0-9a-f]{40}', s) for s in (base, head, checkout)):
         raise ValueError('Invalid PR revisions')
     repo = Path(__file__).resolve().parents[1]
+    actual = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=repo, text=True).strip()
+    if actual != checkout:
+        raise ValueError(f'Checkout SHA mismatch: expected {checkout}, got {actual}')
     parents = subprocess.check_output(['git', 'cat-file', '-p', 'HEAD'], cwd=repo,
                                       text=True).split('\n\n', 1)[0].splitlines()
     if [line[7:] for line in parents if line.startswith('parent ')] != [base, head]:
-        raise ValueError('Checkout is not the expected PR merge')
+        raise ValueError(f'Checkout is not the expected PR merge: expected {[base, head]}, got {[line[7:] for line in parents if line.startswith("parent ")]}')
     subprocess.run(['git', 'fetch', '--no-tags', '--depth=1', 'origin', base],
                    cwd=repo, check=True, timeout=180)
     with tempfile.TemporaryDirectory() as tmp:
