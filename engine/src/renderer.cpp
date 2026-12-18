@@ -1928,13 +1928,10 @@ void drawMonumentalArcade(const World& w,int x,int y,int palette,float light){
  const int profile=int(seed%4u);
  const float lit=std::clamp(light,.28f,1.12f);
  const double cx=x+.5,cy=y+.5;
- glDisable(GL_TEXTURE_2D);
- // v2.456: one GL_QUADS submission for all cuboids in this roof assembly.
- glBegin(GL_QUADS);
- // Four parallel flying ribs in each axis create a monumental overhead nave.
- for(int axis=0;axis<2;++axis)for(int lane=-1;lane<=1;lane+=2){
-  const double offset=lane*2.38;
-  for(int segment=0;segment<28;++segment){
+ struct ArcadeSegment {double a,b,low,high;float shade;};
+ static const auto profiles=[](){
+  std::array<std::array<ArcadeSegment,28>,4> result{};
+  for(int profile=0;profile<4;++profile)for(int segment=0;segment<28;++segment){
    const double a=-3.38+segment*(6.76/28.0);
    const double b=-3.38+(segment+1)*(6.76/28.0);
    const auto height=[&](double t){
@@ -1944,7 +1941,19 @@ void drawMonumentalArcade(const World& w,int x,int y,int palette,float light){
    };
    const double low=std::min(height(a),height(b))-.014;
    const double high=std::max(height(a),height(b))+.012;
-   const float shade=lit*float(.54+.32*(1.-std::abs((a+b)/6.76)));
+   result[profile][segment]={a,b,low,high,float(.54+.32*(1.-std::abs((a+b)/6.76)))};
+  }
+  return result;
+ }();
+ glDisable(GL_TEXTURE_2D);
+ // v2.456: one GL_QUADS submission for all cuboids in this roof assembly.
+ glBegin(GL_QUADS);
+ // Four parallel flying ribs in each axis create a monumental overhead nave.
+ for(int axis=0;axis<2;++axis)for(int lane=-1;lane<=1;lane+=2){
+  const double offset=lane*2.38;
+  for(int segment=0;segment<28;++segment){
+   const auto& [a,b,low,high,baseShade]=profiles[profile][segment];
+   const float shade=lit*baseShade;
    glColor3f(.51f*shade,.56f*shade,.63f*shade);
    if(axis==0)emitArchitecturalBox(cx+a,low,cy+offset-.085,cx+b,high,cy+offset+.085);
    else emitArchitecturalBox(cx+offset-.085,low,cy+a,cx+offset+.085,high,cy+b);
