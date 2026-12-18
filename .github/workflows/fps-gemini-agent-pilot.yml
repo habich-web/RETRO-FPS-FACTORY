@@ -17,11 +17,14 @@ concurrency:
   cancel-in-progress: false
 jobs:
   propose:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
       - name: Select next approved issue without duplicate agent PRs
         id: select
         env:
@@ -34,7 +37,16 @@ jobs:
               return json.loads(subprocess.check_output(['gh', 'api', path], text=True))
           repo = os.environ['GITHUB_REPOSITORY']
           manual = os.environ.get('MANUAL_ISSUE', '')
-          selected = manual
+          owner = repo.split('/')[0].casefold()
+          selected = ''
+          if manual:
+              if not manual.isdecimal():
+                  raise ValueError('Issue number must be numeric')
+              issue = api(f'repos/{repo}/issues/{manual}')
+              labels = {x['name'] for x in issue['labels']}
+              if issue['state'] != 'open' or 'pull_request' in issue or issue['user']['login'].casefold() != owner or 'agent-ready' not in labels or labels & {'blocked','needs-human','do-not-merge'}:
+                  raise ValueError('Manual issue is not owner-approved and eligible')
+              selected = manual
           if not manual:
               issues = api(f'repos/{repo}/issues?state=open&labels=agent-ready&per_page=100')
               prs = api(f'repos/{repo}/pulls?state=all&per_page=100')
@@ -46,7 +58,7 @@ jobs:
                       labels = {x['name'] for x in issue['labels']}
                       body = issue.get('body') or ''
                       number = issue['number']
-                      if 'pull_request' in issue or labels & {'blocked','needs-human','do-not-merge'}:
+                      if issue['user']['login'].casefold() != owner or 'pull_request' in issue or labels & {'blocked','needs-human','do-not-merge'}:
                           continue
                       if 'README' not in (issue['title'] + ' ' + body).upper():
                           continue
