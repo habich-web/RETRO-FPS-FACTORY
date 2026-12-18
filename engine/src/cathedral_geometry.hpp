@@ -19,7 +19,7 @@ inline SupportExtent roofRibExtent(double roofLow,double roofHigh,double project
 }
 struct ArcadeOrder { double span,spring,rise,inset; };
 inline ArcadeOrder arcadeOrder(int order) noexcept {
- return order==0?ArcadeOrder{.96,.790,.17,0.}:ArcadeOrder{.82,.798,.142,.115};
+ return order==0?ArcadeOrder{.96,.790,.17,0.}:ArcadeOrder{.82,.798,.142,.135};
 }
 // Downward-positive renderer: undo the top's roof-fitting displacement in
 // the depth, retaining positive overlap at the visible soffit endpoints.
