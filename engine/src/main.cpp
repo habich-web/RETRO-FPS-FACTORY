@@ -49,6 +49,11 @@ int main(int argc,char** argv){
   std::fprintf(stderr,"INFO: VSync unsupported; running without synchronized swaps.\n");
   SDL_GL_SetSwapInterval(0);
  }
+ auto glInfo=[](GLenum key){const auto* value=glGetString(key);return value?reinterpret_cast<const char*>(value):"unknown";};
+ int swapInterval=0;const bool swapKnown=SDL_GL_GetSwapInterval(&swapInterval);
+ int pixelWidth=0,pixelHeight=0;SDL_GetWindowSizeInPixels(win,&pixelWidth,&pixelHeight);
+ log<<"OpenGL vendor="<<glInfo(GL_VENDOR)<<" renderer="<<glInfo(GL_RENDERER)<<" version="<<glInfo(GL_VERSION)<<" pixels="<<pixelWidth<<"x"<<pixelHeight<<" swap_interval="<<(swapKnown?std::to_string(swapInterval):"unknown")<<"\n";
+ log.flush();
  World world=World::defaultWorld();
  const std::string map=!explicitMap.empty()?explicitMap:bundledMap(argv[0]);
  if(!map.empty()&&!world.load(map))std::fprintf(stderr,"Invalid map %s; using built-in map\n",map.c_str());
@@ -162,6 +167,7 @@ int main(int argc,char** argv){
    if(combat.playerDead()){capture(false);mode=Mode::Dead;}
    else if(combat.objectiveComplete()){capture(false);mode=Mode::Won;}
   }
+  if(now-titleLast>=SDL_GetPerformanceFrequency()/4){
   std::string title;
   if(mode==Mode::Menu)title="RETRO FPS v0.9.2 | ENTER or click to START | ESC quit";
   else if(mode==Mode::Paused)title="RETRO FPS v0.9.2 | PAUSED | ENTER or click resume | ESC resume";
@@ -169,7 +175,8 @@ int main(int argc,char** argv){
   else if(mode==Mode::Won)title="RETRO FPS v0.9.2 | OBJECTIVE COMPLETE - YOU WIN! | ENTER quit";
   else title="RETRO FPS v0.9.2 | WASD move | MOUSE look | click/space shoot | ESC pause | "+profile.faction+" / "+profile.objective+" / "+profile.weaponStyle+" | Time: "+std::to_string((int)combat.elapsed)+"s | Kills: "+std::to_string(combat.kills)+"/"+std::to_string(combat.enemies.size())+" | Intel: "+std::to_string(combat.intelCollected)+"/3"+" | Health: "+std::to_string(combat.playerHealth)+" | Weapon: "+(combat.weapon==1?"Blaster":combat.weapon==2?"Repeater":"Precision")+" | Ammo: "+std::to_string(combat.weapon==3?combat.precisionAmmo:combat.ammo)+" | TAB mission";
   // Changing the OS window title on every frame is unnecessary overhead.
-  if(now-titleLast>=SDL_GetPerformanceFrequency()/4){SDL_SetWindowTitle(win,title.c_str());titleLast=now;}
+  SDL_SetWindowTitle(win,title.c_str());titleLast=now;
+  }
   const Uint64 renderBegin=SDL_GetPerformanceCounter();
   if(perfEnabled && mode==Mode::Playing){lastUpdateMs=double(renderBegin-updateBegin)*perfTickMs;perfUpdateTotal+=lastUpdateMs;}
   int width=0,height=0;SDL_GetWindowSizeInPixels(win,&width,&height);
