@@ -6,6 +6,7 @@
 #include <limits>
 #include <string>
 #include <array>
+#include <unordered_map>
 using std::size_t;
 void check(bool ok,const char* message){if(!ok){std::fprintf(stderr,"FAIL: %s\n",message);std::exit(1);}}
 bool near(double a,double b){return std::abs(a-b)<1e-8;}
@@ -108,6 +109,26 @@ void ownership(){
  r=room();r.ceil=6.49;check(!roomHasVaultCanopy(r),"low room retains ceiling");
  r=room();r.walls[0].a.x=std::numeric_limits<double>::quiet_NaN();check(!roomHasVaultCanopy(r)&&!roomUsesAdaptiveVault(r),"invalid room never suppresses planar fallback");
 }
+void ownershipCache(){
+ // Compare cached results to the independent uncached computation for each room.
+ auto a=room(), b=room();b.outdoor=true;
+ {
+  VaultOwnershipScope scope;
+  check(roomHasVaultCanopy(a)&&!roomUsesAdaptiveVault(a),"cached rectangular owner");
+  check(!roomHasVaultCanopy(b)&&!roomUsesAdaptiveVault(b),"cached outdoor fallback");
+  check(vaultOwnershipFrame.canopy.size()==2&&vaultOwnershipFrame.adaptive.size()==2,"cache stores both positive and negative decisions by room");
+  check(roomHasVaultCanopy(a)==computeRoomHasVaultCanopy(a)&&roomUsesAdaptiveVault(a)==computeRoomUsesAdaptiveVault(a),"cached and direct decisions agree");
+ }
+ check(!vaultOwnershipFrame.active,"render scope releases ownership cache");
+ a.outdoor=true;b.outdoor=false;
+ check(!roomHasVaultCanopy(a)&&roomHasVaultCanopy(b),"out-of-render queries observe changed rooms");
+ {
+  VaultOwnershipScope scope;
+  check(vaultOwnershipFrame.canopy.empty()&&vaultOwnershipFrame.adaptive.empty(),"next render invalidates cached ownership");
+  check(!roomHasVaultCanopy(a)&&!roomUsesAdaptiveVault(a),"next render sees changed outdoors");
+  check(roomHasVaultCanopy(b)&&!roomUsesAdaptiveVault(b),"next render sees changed indoor room");
+ }
+}
 void profile(){
  for(double h:{6.5,8.,12.,24.}){
   auto p=cathedral::profile(h,0);
@@ -163,6 +184,6 @@ void trim(){
  boxes.clear();molding(15,9,false,401,true,true);check(!boxes.empty(),"full ornament mode preserves distant trim");
 }
 int main(int argc,char** argv){check(argc==2,"case required");std::string c=argv[1];
- if(c=="molding")trim();else if(c=="profile")profile();else if(c=="ownership")ownership();else if(c=="mesh")canopy();else if(c=="supports")supports();else check(false,"unknown case");
+ if(c=="molding")trim();else if(c=="profile")profile();else if(c=="ownership"){ownership();ownershipCache();}else if(c=="mesh")canopy();else if(c=="supports")supports();else check(false,"unknown case");
  std::printf("PASS cathedral behavior: %s\n",argv[1]);
 }
