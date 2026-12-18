@@ -1,0 +1,27 @@
+name: Critical game bug (won't start or crashes)
+description: Report a reproducible startup failure, crash, or game-breaking regression
+title: "P1: Game-breaking bug — "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: "Priority: P0 agent blockers first; P1 real game-breaking bugs (startup failure, crash, unplayable game); P2 ordinary defects. Keep CI and antivirus enabled."
+  - type: textarea
+    id: observed
+    attributes:
+      label: What fails?
+      description: Describe startup failure, crash, or what makes the game unplayable. Include version and expected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce and evidence
+      description: Include sanitized logs, error messages, environment, and screenshots if available; no credentials or personal paths.
+    validations:
+      required: true
+  - type: textarea
+    id: verification
+    attributes:
+      label: Regression test / acceptance criteria
+      description: Require the fix to pass existing automated tests and integrity gates.
