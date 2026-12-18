@@ -2991,8 +2991,11 @@ void drawMonumentalCathedral(const World& w,int x,int y,int palette,float light)
   sample.b=brightness*float(std::clamp((.72+stoneCool)*base+.025*warm+.15*cool,0.,1.));
   sample.x=cx+u*vaultHalf;sample.y=vaultHeight(u,v);sample.z=cy+v*vaultHalf;
  }
+ const char* indexedVault=std::getenv("RETRO_FPS_INDEXED_VAULT");
+ if(indexedVault&&std::strcmp(indexedVault,"1")==0){
  // Submit indexed triangles from the existing unique vertex lattice.
  // Client arrays are supported by the existing OpenGL 2.1 compatibility context.
+ static_assert((kVaultTiles+1)*(kVaultTiles+1)<=65536);
  static const auto indices=[](){
   std::array<GLushort,kVaultTiles*kVaultTiles*6> result{};
   size_t n=0;
@@ -3012,6 +3015,10 @@ void drawMonumentalCathedral(const World& w,int x,int y,int palette,float light)
  }
  flushStoneBatch();
  glPushClientAttrib(GL_CLIENT_VERTEX_ARRAY_BIT);
+ glDisableClientState(GL_NORMAL_ARRAY);
+ glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+ glDisableClientState(GL_INDEX_ARRAY);
+ glDisableClientState(GL_EDGE_FLAG_ARRAY);
  glEnableClientState(GL_VERTEX_ARRAY);
  glEnableClientState(GL_COLOR_ARRAY);
  glVertexPointer(3,GL_DOUBLE,sizeof(VaultArrayVertex),&vertices[0].x);
@@ -3021,6 +3028,18 @@ void drawMonumentalCathedral(const World& w,int x,int y,int palette,float light)
  // Array draws leave current color unspecified; match the last legacy vertex.
  const auto& last=vaultSamples[kVaultTiles][kVaultTiles-1];
  glColor3f(last.r,last.g,last.b);
+ }else{
+  flushStoneBatch();glBegin(GL_TRIANGLES);
+  const auto emit=[&](int ix,int iy){
+   const auto& p=vaultSamples[iy][ix];
+   glColor3f(p.r,p.g,p.b);vertex(p.x,p.y,p.z);
+  };
+  for(int iy=0;iy<kVaultTiles;++iy)for(int ix=0;ix<kVaultTiles;++ix){
+   emit(ix,iy);emit(ix+1,iy);emit(ix+1,iy+1);
+   emit(ix,iy);emit(ix+1,iy+1);emit(ix,iy+1);
+  }
+  glEnd();
+ }
  // v2.225: one authoritative triangle-mesh height query for both
  // decorative mortar and primary load-bearing ribs. The roof is made of
  // triangles, so analytic or bilinear sampling can float above its facets.
