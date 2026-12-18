@@ -1884,6 +1884,20 @@ void drawGrandRoofSpan(const World& w,int x,int y,int palette,float light){
  const unsigned seed=fixtureHash(x/5,y/5,palette);
  const int style=int(seed%3u);
  const float brightness=std::clamp(light,.25f,1.15f);
+ struct SpanSegment {double a,b,bottom,top;float shade;};
+ static const auto profiles=[](){
+  std::array<std::array<SpanSegment,20>,3> result{};
+  for(int style=0;style<3;++style)for(int step=0;step<20;++step){
+   const double a=-2.4+step*.24,b=a+.24;
+   const auto elevation=[&](double t){
+    const double n=std::abs(t)/2.4;
+    return .855+.115*(style==0?1.-n*n:style==1?1.-n:std::sqrt(std::max(0.,1.-n*n)));
+   };
+   result[style][step]={a,b,std::min(elevation(a),elevation(b))-.018,
+     std::max(elevation(a),elevation(b))+.012,float(.60+.30*(1.-std::abs((a+b)/4.8)))};
+  }
+  return result;
+ }();
  glDisable(GL_TEXTURE_2D);
  // v2.456: one GL_QUADS submission for all cuboids in this roof assembly.
  glBegin(GL_QUADS);
@@ -1892,14 +1906,8 @@ void drawGrandRoofSpan(const World& w,int x,int y,int palette,float light){
   for(int lane=0;lane<2;++lane){
    const double fixed=lane==0?-1.7:1.7;
    for(int step=0;step<20;++step){
-    const double a=-2.4+step*.24,b=a+.24;
-    const auto elevation=[&](double t){
-     const double n=std::abs(t)/2.4;
-     return .855+.115*(style==0?1.-n*n:style==1?1.-n:std::sqrt(std::max(0.,1.-n*n)));
-    };
-    const double bottom=std::min(elevation(a),elevation(b))-.018;
-    const double top=std::max(elevation(a),elevation(b))+.012;
-    const float shade=brightness*float(.60+.30*(1.-std::abs((a+b)/4.8)));
+    const auto& [a,b,bottom,top,baseShade]=profiles[style][step];
+    const float shade=brightness*baseShade;
     glColor3f(.46f*shade,.52f*shade,.60f*shade);
     if(axis==0)emitArchitecturalBox(x+.5+a,bottom,y+.5+fixed-.055,x+.5+b,top,y+.5+fixed+.055);
     else emitArchitecturalBox(x+.5+fixed-.055,bottom,y+.5+a,x+.5+fixed+.055,top,y+.5+b);
