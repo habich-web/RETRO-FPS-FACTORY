@@ -111,7 +111,82 @@ def main(exe, folder, quick=False):
         raise SystemExit('Insufficient repeatable architecture contribution')
 
 
+
+def compare_views(folder, base, head, checkout, quick):
+    baseline = folder / 'main'
+    frames = 8 if quick else 32
+    report = dict(base=base, head=head, checkout=checkout, seed=18484, views=[])
+    failures = []
+    def views(root):
+        groups = json.loads((root / 'summary.json').read_text())
+        data = {(g['pitch'], v['yaw']): v for g in groups for v in g['views']}
+        if set(data) != {(p, y) for p in (0, 32) for y in range(0, 360, 90)}:
+            raise ValueError('Expected eight matched views')
+        return data
+
+    before, after = views(baseline), views(folder)
+    for (pitch, yaw), old in sorted(before.items()):
+        new = after[pitch, yaw]
+        name = f'pitch{pitch}.csv-{yaw*frames//360}-normal.bmp'
+        left, right = baseline/name, folder/name
+        if left.read_bytes()[18:26] != right.read_bytes()[18:26]:
+            raise ValueError('Camera resolution mismatch')
+        delta = changed(crop(left), crop(right))
+        report['views'].append(dict(pitch=pitch, yaw=yaw, image=name,
+                                    changed_fraction=delta, main=old, candidate=new))
+        if old['visible'] and not new['visible']:
+            failures.append(f'Lost architecture at {pitch}/{yaw}')
+    report['failures'] = failures
+    report['visual_review_required'] = True
+    (folder/'comparison.json').write_text(json.dumps(report, indent=2))
+    if failures:
+        raise SystemExit(', '.join(failures))
+    print('Eight matched views ready for review: main/cathedral.png and cathedral.png')
+
+
+def compare_pull_request(folder, quick):
+    import os
+    import re
+    import tempfile
+    if os.environ.get('GITHUB_EVENT_NAME') != 'pull_request':
+        return
+    event = json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text())
+    pr = event['pull_request']
+    base, head = pr['base']['sha'], pr['head']['sha']
+    checkout = os.environ['GITHUB_SHA']
+    if not all(re.fullmatch('[0-9a-f]{40}', s) for s in (base, head, checkout)):
+        raise ValueError('Invalid PR revisions')
+    repo = Path(__file__).resolve().parents[1]
+    parents = subprocess.check_output(['git', 'cat-file', '-p', 'HEAD'], cwd=repo,
+                                      text=True).split('\n\n', 1)[0].splitlines()
+    if [line[7:] for line in parents if line.startswith('parent ')] != [base, head]:
+        raise ValueError('Checkout is not the expected PR merge')
+    subprocess.run(['git', 'fetch', '--no-tags', '--depth=1', 'origin', base],
+                   cwd=repo, check=True, timeout=180)
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)/'baseline'
+        subprocess.run(['git', 'worktree', 'add', '--detach', str(root), base],
+                       cwd=repo, check=True)
+        try:
+            subprocess.run(['cmake', '-S', '.', '-B', 'build', '-A', 'x64',
+                            '-DRFF_FETCH_SDL3=ON', '-DBUILD_TESTING=ON'],
+                           cwd=root, check=True, timeout=480)
+            subprocess.run(['cmake', '--build', 'build', '--config', 'Release',
+                            '--target', 'retro_fps_sector_demo', '--parallel', '2'],
+                           cwd=root, check=True, timeout=900)
+            # Same capture code and flags, with each build using its own assets.
+            subprocess.run([sys.executable, str(Path(__file__).resolve()),
+                            'build/Release/retro_fps_sector_demo.exe', str(folder/'main'),
+                            '--quick' if quick else '--full'], cwd=root, check=True,
+                           env={**os.environ, 'GITHUB_EVENT_NAME': 'baseline_capture'})
+        finally:
+            subprocess.run(['git', 'worktree', 'remove', '--force', str(root)],
+                           cwd=repo, check=True)
+    compare_views(folder, base, head, checkout, quick)
+
+
 if __name__ == '__main__':
     if len(sys.argv) not in (3, 4) or sys.argv[3:] not in ([], ['--quick'], ['--full']):
         raise SystemExit('Usage: cathedral_sweep.py EXE FOLDER [--quick|--full]')
     main(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), sys.argv[3:] == ['--quick'])
+    compare_pull_request(Path(sys.argv[2]).resolve(), sys.argv[3:] == ['--quick'])

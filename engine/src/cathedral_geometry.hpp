@@ -17,9 +17,17 @@ struct SupportExtent { double low,high; };
 inline SupportExtent roofRibExtent(double roofLow,double roofHigh,double projection) noexcept {
  return {roofLow-projection,roofHigh+supportOverlap};
 }
+// The outer reveal stays within the sill footprint and behind its lip.
+struct LancetReveal {
+ double faceWidth, outerWidth, faceRise, outerRise, faceDepth, backDepth;
+ constexpr double x(double width,double t) const {return width*(1.-t*t);}
+};
+inline constexpr LancetReveal lancetReveal(double half){
+ return {half+.14,half+.23,.20,.29,.205,.048};
+}
 struct ArcadeOrder { double span,spring,rise,inset; };
 inline ArcadeOrder arcadeOrder(int order) noexcept {
- return order==0?ArcadeOrder{.96,.790,.17,0.}:ArcadeOrder{.82,.798,.142,.115};
+ return order==0?ArcadeOrder{.96,.790,.17,0.}:ArcadeOrder{.82,.798,.142,.135};
 }
 // Downward-positive renderer: undo the top's roof-fitting displacement in
 // the depth, retaining positive overlap at the visible soffit endpoints.
@@ -116,14 +124,10 @@ struct Profile {
    return 0.0;
   const double across=std::clamp(std::abs(u),0.0,1.0);
   const double along=std::clamp(std::abs(v),0.0,1.0);
-  // Boundary vertices must meet the owning springline exactly. Avoid
-  // expensive fractional powers on the many tessellated roof-edge vertices.
-  if(across==1.0 || along==1.0)return spring;
-  // A sixth power is integer arithmetic; std::pow(along,6) was called per
-  // vertex on the renderer hot path, including every diagonal-rib sample.
-  const double along2=along*along,along6=along2*along2*along2;
+  if (across==1.0 || along==1.0 || rise==0.0) return spring;
   const double pointed=across==0.0?1.0:std::pow(1.0-across,.72);
-  const double endCap=along==0.0?1.0:std::pow(std::max(0.0,1.0-along6),.55);
+  const double a2=along*along;
+  const double endCap=along==0.0?1.0:std::pow(std::max(0.0,1.0-a2*a2*a2),.55);
   return spring+rise*pointed*endCap;
  }
 };
