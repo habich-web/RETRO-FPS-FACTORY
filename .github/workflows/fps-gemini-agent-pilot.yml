@@ -17,11 +17,13 @@ concurrency:
   cancel-in-progress: false
 jobs:
   propose:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.actor == github.repository_owner)
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: refs/heads/main
       - name: Select next approved issue without duplicate agent PRs
         id: select
         env:
@@ -34,7 +36,22 @@ jobs:
               return json.loads(subprocess.check_output(['gh', 'api', path], text=True))
           repo = os.environ['GITHUB_REPOSITORY']
           manual = os.environ.get('MANUAL_ISSUE', '')
-          selected = manual
+          owner = repo.split('/')[0]
+          def eligible(issue):
+              labels = {x['name'] for x in issue['labels']}
+              return ('pull_request' not in issue and issue['state'] == 'open'
+                      and issue['user']['login'] == owner and 'agent-ready' in labels
+                      and not labels & {'blocked','needs-human','do-not-merge'}
+                      and 'README' in (issue['title'] + ' ' + (issue.get('body') or '')).upper())
+          prs = api(f'repos/{repo}/pulls?state=all&per_page=100')
+          prefix = 'fps-agent/issue-'
+          active = any(p['state'] == 'open' and p['head']['ref'].startswith(prefix) for p in prs)
+          selected = ''
+          if manual:
+              if not manual.isdecimal():
+                  raise ValueError('Invalid issue number')
+              if not active and eligible(api(f'repos/{repo}/issues/{manual}')) and not any(p['head']['ref'].startswith(f'{prefix}{manual}-') for p in prs):
+                  selected = manual
           if not manual:
               issues = api(f'repos/{repo}/issues?state=open&labels=agent-ready&per_page=100')
               prs = api(f'repos/{repo}/pulls?state=all&per_page=100')
@@ -42,7 +59,9 @@ jobs:
               # Pause automatic proposals until the previous agent PR is reviewed.
               active = any(p['state'] == 'open' and p['head']['ref'].startswith(prefix) for p in prs)
               if not active:
-                  for issue in sorted(issues, key=lambda x: x['number']):
+                  for issue in sorted(issues, key=lambda x: (next((i for i in range(3) if x['title'].upper().startswith(f'P{i}:') or f'p{i}' in {l['name'].lower() for l in x['labels']}),3), x['number'])):
+                      if not eligible(issue):
+                          continue
                       labels = {x['name'] for x in issue['labels']}
                       body = issue.get('body') or ''
                       number = issue['number']
