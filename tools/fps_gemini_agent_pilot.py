@@ -28,7 +28,7 @@ def main():
     existing = gh(f"repos/{repo}/pulls?state=all&per_page=100")
     if any(f"fps-agent/issue-{number}-" in p["head"]["ref"] for p in existing):
         raise ValueError("An agent PR for this issue already exists")
-    target = pathlib.Path("README.md")
+    # Fail closed if checkout already contains uncommitted changes.\n    if subprocess.check_output(["git", "status", "--porcelain"], text=True).strip():\n        raise ValueError("Agent checkout must start clean")\n    target = pathlib.Path("README.md")
     original = target.read_text(encoding="utf-8")
     prompt = (
         "Make exactly ONE minimal wording improvement to README.md for the specified issue. "
@@ -57,7 +57,7 @@ def main():
             "\n" in old or "\n" in new):
         raise ValueError("No safe unique single-line wording edit proposed")
     target.write_text(original.replace(old, new, 1), encoding="utf-8")
-    run("git", "diff", "--check")
+    run("git", "diff", "--check")\n    changed = subprocess.check_output(["git", "diff", "--name-only"], text=True).splitlines()\n    if changed != ["README.md"]:\n        raise ValueError(f"Unexpected agent-edited paths: {changed!r}")
     run("git", "config", "user.name", "github-actions[bot]")
     run("git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com")
     branch = f"fps-agent/issue-{number}-{os.environ['GITHUB_RUN_ID']}"
