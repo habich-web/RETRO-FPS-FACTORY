@@ -39,7 +39,9 @@ jobs:
           owner = repo.split('/')[0]
           allowed = {'generator/geometry_validation.py','engine/src/cathedral_lighting.hpp','engine/src/cathedral_atmosphere.hpp'}
           def scoped(issue):
-              matches = re.findall(r'^Agent allowed file: ([^\r\n]+)
+              matches = re.findall(r'^Agent allowed file: ([^\r\n]+)$', issue.get('body') or '', re.M)
+              return (len(matches) == 1 and matches[0] in allowed) if matches else 'README' in (issue['title'] + ' ' + (issue.get('body') or '')).upper()
+          def eligible(issue):
               labels = {x['name'] for x in issue['labels']}
               return ('pull_request' not in issue and issue['state'] == 'open'
                       and issue['user']['login'] == owner and 'agent-ready' in labels
