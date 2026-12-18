@@ -9,6 +9,19 @@ int main() {
   if(!ok){std::fprintf(stderr,"FAIL: %s\n",message);++failures;}
  };
  using namespace cathedral;
+ for(double half : {.45,.68,.89}){
+  const auto reveal=lancetReveal(half);
+  check(reveal.outerWidth<half+.24 && reveal.faceWidth>half,"sill covers both returns");
+  check(reveal.backDepth>0 && reveal.backDepth<reveal.faceDepth &&
+        reveal.faceDepth<.245,"reveal lies between wall and sill lip");
+  for(int i=0;i<=6;++i){
+   const double t=i/6.;
+   const double dx=reveal.x(reveal.outerWidth,t)-reveal.x(reveal.faceWidth,t);
+   const double dz=(reveal.outerRise-reveal.faceRise)*t;
+   check(dx>=0 && dz>=0 && dx+dz>.08,"stone bevel remains outside the opening");
+  }
+  check(reveal.x(reveal.outerWidth,1.)==0,"both arch halves meet at crown");
+ }
  // A curved gallery roof can exceed the old fixed 40 mm overlap. Fit
  // both opposing curves and validate at independent, denser samples.
  for(double bend: {.02,.08,.24})for(bool reverse: {false,true}){

@@ -17,6 +17,14 @@ struct SupportExtent { double low,high; };
 inline SupportExtent roofRibExtent(double roofLow,double roofHigh,double projection) noexcept {
  return {roofLow-projection,roofHigh+supportOverlap};
 }
+// The outer reveal stays within the sill footprint and behind its lip.
+struct LancetReveal {
+ double faceWidth, outerWidth, faceRise, outerRise, faceDepth, backDepth;
+ constexpr double x(double width,double t) const {return width*(1.-t*t);}
+};
+inline constexpr LancetReveal lancetReveal(double half){
+ return {half+.14,half+.23,.20,.29,.205,.048};
+}
 struct ArcadeOrder { double span,spring,rise,inset; };
 inline ArcadeOrder arcadeOrder(int order) noexcept {
  return order==0?ArcadeOrder{.96,.790,.17,0.}:ArcadeOrder{.82,.798,.142,.135};
