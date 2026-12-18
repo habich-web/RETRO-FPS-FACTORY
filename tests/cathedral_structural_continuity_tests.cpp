@@ -9,6 +9,19 @@ int main() {
   if(!ok){std::fprintf(stderr,"FAIL: %s\n",message);++failures;}
  };
  using namespace cathedral;
+ for(double half : {.45,.68,.89}){
+  const auto reveal=lancetReveal(half);
+  check(reveal.outerWidth<half+.24 && reveal.faceWidth>half,"sill covers both returns");
+  check(reveal.backDepth>0 && reveal.backDepth<reveal.faceDepth &&
+        reveal.faceDepth<.245,"reveal lies between wall and sill lip");
+  for(int i=0;i<=6;++i){
+   const double t=i/6.;
+   const double dx=reveal.x(reveal.outerWidth,t)-reveal.x(reveal.faceWidth,t);
+   const double dz=(reveal.outerRise-reveal.faceRise)*t;
+   check(dx>=0 && dz>=0 && dx+dz>.08,"stone bevel remains outside the opening");
+  }
+  check(reveal.x(reveal.outerWidth,1.)==0,"both arch halves meet at crown");
+ }
  // A curved gallery roof can exceed the old fixed 40 mm overlap. Fit
  // both opposing curves and validate at independent, denser samples.
  for(double bend: {.02,.08,.24})for(bool reverse: {false,true}){
@@ -30,6 +43,12 @@ int main() {
  check(!invalidFit.include(.5,8.,7.,7.,7.,12.,12.),"reject inverted roof envelope");
  check(!invalidFit.include(.5,7.,std::numeric_limits<double>::quiet_NaN(),7.,7.,12.,12.),
        "reject nonfinite fitting sample");
+ // Valid floating-point endpoints can still overflow mid-interpolation.
+ const double huge=std::numeric_limits<double>::max();
+ check(!invalidFit.include(.5,0.,1.,huge,-huge,1.,1.),
+       "reject overflowed seam interpolation");
+ check(invalidFit.lowerDrop==0. && invalidFit.upperLift==0.,
+       "rejected seam sample must not corrupt accumulated fit");
  check(verticalBearing(3.,4.,3.84,4.04,3.875,4.),"shaft capital and rib overlap vertically");
  check(!verticalBearing(3.,3.8,3.84,4.04,3.875,4.),"detect shaft below capital");
  check(!verticalBearing(3.,4.,3.84,4.04,4.04,4.2),"reject rib merely touching capital");
@@ -47,6 +66,8 @@ int main() {
   check(rib.low<low && rib.high>low+slope,"primary rib overlaps entire sloping soffit");
   check(std::abs(rib.high-low-slope-supportOverlap)<1e-12,"roof overlap is bounded");
  }
+ check(arcadeOrder(1).inset-arcadeOrder(0).inset>=.13,"nested arch has readable relief depth");
+ check(arcadeOrder(1).inset<.14+.038,"deeper arch retains capital bearing");
  for(int order: {0,1}){
   const auto arch=arcadeOrder(order);
   check(arch.spring>=.765 && arch.spring<=.81,"arch foot overlaps owning capital");
@@ -110,6 +131,8 @@ int main() {
  check(!roofWallContinuous(7.,12.,4.,7.01,12.),"detect lower roof gap");
  check(!roofWallContinuous(7.,12.,4.,7.,std::numeric_limits<double>::quiet_NaN()),
        "reject non-finite transition geometry");
+ check(!roofWallContinuous(12.,7.,4.,7.,13.),
+       "reject inverted roof envelope even if face dimensions appear valid");
  // Unequal vaults and mixed flat/vault transitions, in either direction.
  for(double roofA: {6.,9.,12.}) for(double roofB: {7.,10.,14.}){
   const double low=std::min(roofA,roofB),high=std::max(roofA,roofB);
@@ -141,6 +164,31 @@ int main() {
  for(double top: {4.,7.5,12.}){
   const double low=top-solidSeamOverlap;
   check(top-low>=.025,"shallow solid-wall closure survives minimum height");
+ }
+ // Additional geometry regression: seam closure must be monotonic with
+ // overlap, and never permit an opening to be filled with masonry.
+ for(double roofLow: {4.,6.,9.}) for(double roofHigh: {10.,12.,16.}) {
+  for(double opening: {0.,2.,3.5}) {
+   const double bottom=seamBottom(roofLow,opening);
+   check(bottom>=opening,"seam bottom preserves portal clearance");
+   check(roofWallContinuous(roofLow,roofHigh,opening,bottom,
+                            roofHigh+solidSeamOverlap),
+         "continuous roof envelope across varied openings");
+   check(!roofWallContinuous(roofLow,roofHigh,opening,
+                             opening-.001,roofHigh+solidSeamOverlap),
+         "reject even shallow obstruction inside opening");
+  }
+ }
+ // Dense comparison with the original profile, including exact perimeter.
+ const Profile vault{7.,5.4};
+ for(int i=-64;i<=64;++i)for(int j=-64;j<=64;++j){
+  const double u=i/64.,v=j/64.;
+  const double expected=7.+5.4*std::pow(1.-std::abs(u),.72)*
+       std::pow(1.-std::pow(std::abs(v),6.),.55);
+  check(std::abs(vault.elevation(u,v)-expected)<1e-10,"optimized vault matches original");
+  check(vault.elevation(u,v)==vault.elevation(-u,-v),"vault symmetry");
+  if(std::abs(i)==64||std::abs(j)==64)
+   check(vault.elevation(u,v)==vault.spring,"exact wall springline");
  }
  return failures?1:0;
 }

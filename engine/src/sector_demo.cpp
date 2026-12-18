@@ -1545,18 +1545,24 @@ void architecture(const sector::World& world,const sector::Room& r,size_t index,
     rect(-.043,.043,low,shoulder,.105);
     for(int side : {-1,1}){
      const double x=side*half;
+     const auto reveal=cathedral::lancetReveal(half);
+     const double front=side*reveal.faceWidth,back=side*reveal.outerWidth;
+     // Sloping outer masonry runs from the wall shadow to the proud face.
+     glColor3f(.115f,.135f,.18f);
+     v(pt(back,reveal.backDepth),low);v(pt(front,reveal.faceDepth),low);
+     v(pt(front,reveal.faceDepth),shoulder);v(pt(back,reveal.backDepth),shoulder);
      // Deep jamb returns and separate courses over the dark mortar bed.
-     glColor3f(.18f,.19f,.24f);
-     v(pt(x,.06),low);v(pt(x,.205),low);
-     v(pt(x,.205),shoulder);v(pt(x,.06),shoulder);
+     glColor3f(.105f,.125f,.17f);
+     v(pt(x,.06),low);v(pt(x,reveal.faceDepth),low);
+     v(pt(x,reveal.faceDepth),shoulder);v(pt(x,.06),shoulder);
      for(int k=0;k<8;++k){
       const float tone=(k%2)?.44f:.37f;
       glColor3f(tone,tone+.023f,tone+.05f);
-      rect(std::min(x,x+side*.14),std::max(x,x+side*.14),
-           low+(shoulder-low)*k/8.,low+(shoulder-low)*(k+1)/8.-.012,.205);
+      rect(std::min(x,front),std::max(x,front),
+           low+(shoulder-low)*k/8.,low+(shoulder-low)*(k+1)/8.-.012,reveal.faceDepth);
      }
      // Matching inner and outer arcs meet at a common vertical joint.
-     const auto arcX=[&](double t,double width){return side*width*(1.-t*t);};
+     const auto arcX=[&](double t,double width){return side*reveal.x(width,t);};
      for(int k=0;k<6;++k){
       const double t=k/6.,u=(k+1)/6.;
       const double za=shoulder+(apex-shoulder)*t,zb=shoulder+(apex-shoulder)*u;
@@ -1567,11 +1573,17 @@ void architecture(const sector::World& world,const sector::Room& r,size_t index,
       if(k!=5)v(pt(0,.072),zb);
       bayBatch.begin(GL_QUADS);
       glColor3f(.19f,.205f,.255f);
-      v(pt(xa,.072),za);v(pt(xb,.072),zb);v(pt(xb,.205),zb);v(pt(xa,.205),za);
+      v(pt(xa,.072),za);v(pt(xb,.072),zb);v(pt(xb,reveal.faceDepth),zb);v(pt(xa,reveal.faceDepth),za);
       const float tone=k==5?.61f:(k%2?.46f:.39f);
       glColor3f(tone,tone+.015f,tone+.034f);
-      v(pt(xa,.205),za);v(pt(arcX(t,half+.14),.205),za+.20*t);
-      v(pt(arcX(u,half+.14),.205),zb+.20*u);v(pt(xb,.205),zb);
+      v(pt(xa,reveal.faceDepth),za);v(pt(arcX(t,reveal.faceWidth),reveal.faceDepth),za+reveal.faceRise*t);
+      v(pt(arcX(u,reveal.faceWidth),reveal.faceDepth),zb+reveal.faceRise*u);v(pt(xb,reveal.faceDepth),zb);
+      const float shade=.12f+.085f*float(t);
+      glColor3f(shade,shade+.018f,shade+.05f);
+      v(pt(arcX(t,reveal.faceWidth),reveal.faceDepth),za+reveal.faceRise*t);
+      v(pt(arcX(t,reveal.outerWidth),reveal.backDepth),za+reveal.outerRise*t);
+      v(pt(arcX(u,reveal.outerWidth),reveal.backDepth),zb+reveal.outerRise*u);
+      v(pt(arcX(u,reveal.faceWidth),reveal.faceDepth),zb+reveal.faceRise*u);
      }
     }
     glColor3f(.42f,.44f,.50f);

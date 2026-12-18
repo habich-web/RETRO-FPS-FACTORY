@@ -64,6 +64,49 @@ int main() {
  assert(view.etchingFaceVisible(1,576));
  assert(!view.etchingFaceVisible(1,-1));
  assert(!view.etchingFaceVisible(1,std::numeric_limits<double>::quiet_NaN()));
+ // Close camera views must retain facade detail at every compass heading,
+ // including just behind the eye where camera motion can expose it.
+ for(double forward : {-7.0,-1.0,0.0,1.0,7.0})
+  for(double lateral : {-3.0,0.0,3.0}) {
+   const double distance2=forward*forward+lateral*lateral;
+   assert(view.potentiallyVisible(forward,lateral,distance2));
+   assert(view.ornamentVisible(CathedralOrnament::WallRelief,
+                               forward,lateral,distance2));
+  }
+ // Invalid camera geometry must not incorrectly enable extra detail.
+ const double qnan=std::numeric_limits<double>::quiet_NaN();
+ const double pinf=std::numeric_limits<double>::infinity();
+ for(double invalid : {qnan,pinf,-pinf}) {
+  assert(!view.potentiallyVisible(invalid,0,100));
+  assert(!view.potentiallyVisible(0,invalid,100));
+  assert(!view.potentiallyVisible(0,0,invalid));
+  assert(!overhead.potentiallyVisible(0,0,invalid));
+  assert(!view.etchingFaceVisible(invalid,400));
+  assert(!view.etchingFaceVisible(1,invalid));
+ }
+ assert(!view.potentiallyVisible(0,0,-1));
+ assert(view.etchingFaceVisible(qnan,400,true));
+ assert(view.ornamentVisible(CathedralOrnament::WallRelief,qnan,0,qnan,true));
+ // Invalid camera parameters preserve near detail but never admit distant
+ // ornament through the overhead shortcut. Diagnostics remain independent.
+ for(double invalid : {qnan,pinf,-pinf,0.0,-1.0}) {
+  for(const auto bad : {ArchitecturalDetailView(invalid,1.0,1.5),
+                        ArchitecturalDetailView(tanV,invalid,1.5)}) {
+   assert(!bad.validProjection);
+   assert(bad.potentiallyVisible(-4,0,16));
+   assert(!bad.potentiallyVisible(12,0,144));
+   assert(bad.ornamentVisible(CathedralOrnament::WallRelief,12,0,144,true));
+  }
+ }
+ for(double invalid : {qnan,pinf,-pinf}) {
+  ArchitecturalDetailView bad(tanV,1.0,invalid);
+  assert(!bad.validProjection);
+  assert(!bad.potentiallyVisible(12,0,144));
+ }
+ ArchitecturalDetailView overflow(std::numeric_limits<double>::max(),2.0,0.0);
+ assert(!overflow.validProjection);
+ assert(!overflow.potentiallyVisible(12,0,144));
+ assert(view.validProjection && overhead.validProjection);
  // Four outward normals for a tile [10,11] x [20,21]. A distant
  // camera west/east/north/south must retain precisely its facing side.
  for(int side=0;side<4;++side) {

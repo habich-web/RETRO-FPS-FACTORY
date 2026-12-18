@@ -17,9 +17,17 @@ struct SupportExtent { double low,high; };
 inline SupportExtent roofRibExtent(double roofLow,double roofHigh,double projection) noexcept {
  return {roofLow-projection,roofHigh+supportOverlap};
 }
+// The outer reveal stays within the sill footprint and behind its lip.
+struct LancetReveal {
+ double faceWidth, outerWidth, faceRise, outerRise, faceDepth, backDepth;
+ constexpr double x(double width,double t) const {return width*(1.-t*t);}
+};
+inline constexpr LancetReveal lancetReveal(double half){
+ return {half+.14,half+.23,.20,.29,.205,.048};
+}
 struct ArcadeOrder { double span,spring,rise,inset; };
 inline ArcadeOrder arcadeOrder(int order) noexcept {
- return order==0?ArcadeOrder{.96,.790,.17,0.}:ArcadeOrder{.82,.798,.142,.115};
+ return order==0?ArcadeOrder{.96,.790,.17,0.}:ArcadeOrder{.82,.798,.142,.135};
 }
 // Downward-positive renderer: undo the top's roof-fitting displacement in
 // the depth, retaining positive overlap at the visible soffit endpoints.
@@ -41,8 +49,13 @@ struct SeamFit {
   if(!std::isfinite(t)||t<0.0||t>1.0||!std::isfinite(roofLow)||
      !std::isfinite(roofHigh)||roofHigh<roofLow||!std::isfinite(low0)||
      !std::isfinite(low1)||!std::isfinite(high0)||!std::isfinite(high1))return false;
-  lowerDrop=std::max(lowerDrop,low0+(low1-low0)*t-roofLow+supportOverlap);
-  upperLift=std::max(upperLift,roofHigh-(high0+(high1-high0)*t)+supportOverlap);
+  // Finite endpoints can still overflow during interpolation. Keep the
+  // previously accepted fit intact if a sample cannot be represented.
+  const double lower=low0+(low1-low0)*t-roofLow+supportOverlap;
+  const double upper=roofHigh-(high0+(high1-high0)*t)+supportOverlap;
+  if(!std::isfinite(lower)||!std::isfinite(upper))return false;
+  lowerDrop=std::max(lowerDrop,lower);
+  upperLift=std::max(upperLift,upper);
   return true;
  }
 };
@@ -59,7 +72,7 @@ inline bool roofWallContinuous(double roofLow,double roofHigh,double opening,
                                double faceLow,double faceHigh) noexcept {
  return std::isfinite(roofLow)&&std::isfinite(roofHigh)&&
         std::isfinite(opening)&&std::isfinite(faceLow)&&std::isfinite(faceHigh)&&
-        faceLow>=opening-1e-7 && faceHigh>=faceLow &&
+        roofHigh>=roofLow && faceLow>=opening-1e-7 && faceHigh>=faceLow &&
         faceLow<=std::max(opening,roofLow)+1e-7 &&
         faceHigh>=roofHigh-1e-7;
 }
@@ -111,8 +124,10 @@ struct Profile {
    return 0.0;
   const double across=std::clamp(std::abs(u),0.0,1.0);
   const double along=std::clamp(std::abs(v),0.0,1.0);
-  const double pointed=std::pow(std::max(0.0,1.0-across),.72);
-  const double endCap=std::pow(std::max(0.0,1.0-std::pow(along,6.0)),.55);
+  if (across==1.0 || along==1.0 || rise==0.0) return spring;
+  const double pointed=across==0.0?1.0:std::pow(1.0-across,.72);
+  const double a2=along*along;
+  const double endCap=along==0.0?1.0:std::pow(std::max(0.0,1.0-a2*a2*a2),.55);
   return spring+rise*pointed*endCap;
  }
 };
