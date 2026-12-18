@@ -108,6 +108,32 @@ void ownership(){
  r=room();r.ceil=6.49;check(!roomHasVaultCanopy(r),"low room retains ceiling");
  r=room();r.walls[0].a.x=std::numeric_limits<double>::quiet_NaN();check(!roomHasVaultCanopy(r)&&!roomUsesAdaptiveVault(r),"invalid room never suppresses planar fallback");
 }
+void latticeProfile(){
+ const cathedral::CanopyLattice<32> lattice;
+ auto legacy=[](cathedral::Profile p,double u,double v){
+  const double a=std::clamp(std::abs(u),0.,1.),b=std::clamp(std::abs(v),0.,1.);
+  if(a==1.||b==1.||p.rise==0.)return p.spring;
+  const double pointed=a==0.?1.:std::pow(1.-a,.72),b2=b*b;
+  const double cap=b==0.?1.:std::pow(std::max(0.,1.-b2*b2*b2),.55);
+  return p.spring+p.rise*pointed*cap;
+ };
+ for(double floor:{-3.,0.,15.})for(double h:{6.5,12.,24.}){
+  auto p=cathedral::profile(floor+h,floor);
+  for(int y=0;y<=32;++y)for(int x=0;x<=32;++x){
+   check(p.elevation(lattice.vertex(x,y))==legacy(p,lattice.axis[x],lattice.axis[y]),"cached grid matches legacy elevation exactly");
+  }
+  for(int y=0;y<32;++y)for(int x=0;x<32;++x){
+   const auto& cell=lattice.cell(x,y);
+   const double mx=(lattice.axis[x]+lattice.axis[x+1])*.5,my=(lattice.axis[y]+lattice.axis[y+1])*.5;
+   check(p.elevation(cell.left)==legacy(p,std::max(-1.,mx-.04),my),"left facet height unchanged");
+   check(p.elevation(cell.right)==legacy(p,std::min(1.,mx+.04),my),"right facet height unchanged");
+   check(p.elevation(cell.bottom)==legacy(p,mx,std::max(-1.,my-.04)),"bottom facet height unchanged");
+   check(p.elevation(cell.top)==legacy(p,mx,std::min(1.,my+.04)),"top facet height unchanged");
+   check(cell.cyan==std::max(0.,1.-std::hypot(mx+.48,my-.38)*1.25)&&cell.amber==std::max(0.,1.-std::hypot(mx-.55,my+.38)*1.25),"cached tint unchanged");
+   check(cell.edgeShade==std::clamp(float(.78+.22*(1.-std::max(std::abs(mx),std::abs(my)))),.78f,1.f),"cached edge shade unchanged");
+  }
+ }
+}
 void profile(){
  for(double h:{6.5,8.,12.,24.}){
   auto p=cathedral::profile(h,0);
@@ -163,6 +189,6 @@ void trim(){
  boxes.clear();molding(15,9,false,401,true,true);check(!boxes.empty(),"full ornament mode preserves distant trim");
 }
 int main(int argc,char** argv){check(argc==2,"case required");std::string c=argv[1];
- if(c=="molding")trim();else if(c=="profile")profile();else if(c=="ownership")ownership();else if(c=="mesh")canopy();else if(c=="supports")supports();else check(false,"unknown case");
+ if(c=="molding")trim();else if(c=="profile"){profile();latticeProfile();}else if(c=="ownership")ownership();else if(c=="mesh")canopy();else if(c=="supports")supports();else check(false,"unknown case");
  std::printf("PASS cathedral behavior: %s\n",argv[1]);
 }

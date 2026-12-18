@@ -117,6 +117,7 @@ class PerformanceRegressionTests(unittest.TestCase):
                               f'{seed},0,1280,720,{value},100,200\n', encoding='utf-8')
             self.assertTrue(kwargs['check'])
             self.assertEqual(kwargs['timeout'], 5)
+            return mock.Mock(stderr='FPS_BENCHMARK_DEVICE: vendor=X | renderer=Y | gl_version=2.1\nFPS_BENCHMARK_CONTEXT: mode=fixed-regression seed='+str(seed)+' size_known=1 swap_known=1\n')
 
         with mock.patch.object(perf.subprocess, 'run', side_effect=launch):
             report = perf.collect(Path('demo.exe'), [1, 42], 1, 3, 5)
@@ -124,7 +125,24 @@ class PerformanceRegressionTests(unittest.TestCase):
         for result in report['seeds'].values():
             self.assertEqual(len(result['samples']), 3)
             self.assertEqual(result['metrics']['frame_ms'], 20)
+            self.assertIn('renderer=Y',result['benchmark_context']['device'])
         perf.validate_report(report)
+
+    def test_device_context_must_match_when_available(self):
+        old = self.report()
+        context = {'device':'vendor=X | renderer=Y | gl_version=2.1',
+                   'context':'mode=fixed-regression size_known=1 swap_known=1'}
+        for value in old['seeds'].values():
+            value['benchmark_context'] = copy.deepcopy(context)
+        self.assertTrue(perf.compare(old, old, dict.fromkeys(perf.METRICS, 0))['benchmark_context_verified'])
+        new = copy.deepcopy(old)
+        new['seeds']['42']['benchmark_context']['device'] = 'software renderer'
+        with self.assertRaises(ValueError):
+            perf.compare(old, new, dict.fromkeys(perf.METRICS, 0))
+        self.assertFalse(perf.compare(self.report(), old, dict.fromkeys(perf.METRICS, 0))['benchmark_context_verified'])
+        with self.assertRaises(ValueError):
+            perf.benchmark_context('FPS_BENCHMARK_DEVICE: only one marker')
+        self.assertIsNone(perf.benchmark_context('old executable output'))
 
 
 if __name__ == '__main__':

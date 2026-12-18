@@ -50,3 +50,18 @@ revision and machine details in your CI artifacts. Diagnostic rendering environm
 variables and packaged game overrides must be identical between collections.
 
 Run tool tests with `python -m unittest discover -s tests -p test_performance_regression.py`.
+
+The sector executable logs the OpenGL vendor, renderer/version, actual drawable
+resolution, swap interval, generated level seed, spawn room, coordinates,
+yaw/pitch and FOV once before benchmark timing. The collector retains this
+context per seed and refuses a comparison when two recorded contexts differ.
+Reports from older binaries can still be compared, but
+`benchmark_context_verified: false` identifies the missing/unknown evidence.
+These values identify the device and workload; they do not prove GPU execution
+time or a speedup on the player's hardware.
+
+The sector canopy cache reuses the normalized 32x32 panel lattice, profile
+factors, tint and facet sample inputs. Room heights, actual positions, lighting,
+winding and materials remain live. CPU geometry probes must match the former
+profile at all grid and facet samples; Windows visual sweeps and measured
+same-machine regression reports remain required.

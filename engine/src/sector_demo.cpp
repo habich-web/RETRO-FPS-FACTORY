@@ -595,6 +595,8 @@ void surface(const sector::Room& r,bool ceiling,const Art& art,bool thresholdMas
      !std::isfinite(edge.b.x)||!std::isfinite(edge.b.y)||
      !std::isfinite(r.floorAt(edge.a)))return;
  }
+ // A vault owns this ceiling; return before touching OpenGL state.
+ if(ceiling&&(roomHasVaultCanopy(r)||roomUsesAdaptiveVault(r)))return;
  // Surface submissions share OpenGL state with wall, roof and trim passes.
  // Restore the incoming atlas, texture enable and vertex color even on
  // early triangulation exits or after untextured cathedral aisle edging.
@@ -615,7 +617,6 @@ void surface(const sector::Room& r,bool ceiling,const Art& art,bool thresholdMas
  } surfaceTextureState;
  // A planar ceiling at r.ceil is below the elevated vault for most pixels
  // when viewed from inside, and wins the depth test. Do not render both.
- if(ceiling&&(roomHasVaultCanopy(r)||roomUsesAdaptiveVault(r)))return;
  // Match the existing cathedral-view wall continuity for distant surfaces
  // visible through doors, plus physically validated entrance rooms on either side.
  const bool gothicCeiling=ceiling && !r.outdoor && ((r.kind>=72 && r.kind<=79)||thresholdMasonry);
@@ -4419,7 +4420,7 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
    const auto vault=cathedral::profile(r.ceil,r.floor);
    // Smoothly curved four-sided vault, tessellated into connected stone panels.
    // A lower perimeter and raised center produce a readable vaulted silhouette.
-   const int segments=32; // v1.16: finer curved masonry tessellation
+   constexpr int segments=32; // v1.16: finer curved masonry tessellation
    const auto elevation=[&](double u,double v){
     return vault.elevation(u,v);
    };
@@ -4427,40 +4428,32 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
    // The material is deterministic and shared with cathedral masonry.
    glEnable(GL_TEXTURE_2D);
    glBindTexture(GL_TEXTURE_2D,art.basalt); // v2.70: use cathedral masonry, not factory ceiling atlas
-   // All 1024 panels retain their per-vertex lighting in one submission.
+   // All 1024 panels retain their exact geometry, material and per-vertex
+   // room lighting. Reuse normalized profile samples across rooms/frames;
+   // only the 1089 unique heightfield vertices are evaluated per room.
+   static const cathedral::CanopyLattice<segments> lattice;
+   std::array<double,(segments+1)*(segments+1)> heights{};
+   for(int y=0;y<=segments;++y)for(int x=0;x<=segments;++x)
+    heights[y*(segments+1)+x]=vault.elevation(lattice.vertex(x,y));
    auditedBegin(GL_QUADS);
    for(int y=0;y<segments;++y)for(int x=0;x<segments;++x){
-    const double u0=-1.+2.*x/segments,u1=-1.+2.*(x+1)/segments;
-    const double v0=-1.+2.*y/segments,v1=-1.+2.*(y+1)/segments;
-    const double mx=(u0+u1)*.5,my=(v0+v1)*.5;
-    const double cyan=std::max(0.,1.-std::hypot(mx+.48,my-.38)*1.25);
-    const double amber=std::max(0.,1.-std::hypot(mx-.55,my+.38)*1.25);
-    // v1.20: stable, per-stone tone variation instead of repeated dark grid bands.
-    // The separate curved mortar pass defines joints; panels define masonry.
-    const int stoneId=(x/2)*73856093 ^ (y/2)*19349663;
-    const float grain=float((stoneId & 15)-7)*.0022f;
-    const float mortar=grain;
-    const float joint=0.f;
-    // v2.06: shallow vault facet lighting from local surface slope.
-    const double zL=elevation(std::max(-1.,mx-.04),my);
-    const double zR=elevation(std::min(1.,mx+.04),my);
-    const double zB=elevation(mx,std::max(-1.,my-.04));
-    const double zT=elevation(mx,std::min(1.,my+.04));
-    // v2.10: restrained edge falloff, not dynamic shadows.
-    // v2.70: profile-relative falloff keeps four-sided canopy shading coherent
-    // with adaptive cathedral vaults, without changing its geometry.
-    const float edgeShade=std::clamp(float(.78+.22*(1.-std::max(std::abs(mx),std::abs(my)))),.78f,1.f);
-    const float facet=std::clamp(float((1.04+(zR-zL)*.18+(zT-zB)*.12)*edgeShade),.72f,1.16f);
+    const auto& cell=lattice.cell(x,y);
+    const double cyan=cell.cyan,amber=cell.amber;
+    const float mortar=cell.grain,joint=0.f;
+    const double zL=vault.elevation(cell.left),zR=vault.elevation(cell.right);
+    const double zB=vault.elevation(cell.bottom),zT=vault.elevation(cell.top);
+    const float facet=std::clamp(float((1.04+(zR-zL)*.18+(zT-zB)*.12)*cell.edgeShade),.72f,1.16f);
     const float stoneR=facet*(.72f+mortar+joint+float(amber*.14));
     const float stoneG=facet*(.53f+mortar+joint+float(cyan*.018+amber*.085));
     const float stoneB=facet*(.40f+mortar+joint+float(cyan*.035));
-    const auto vaultVertex=[&](double u,double vv){
-     const sector::V pos{cx+ex*u,cy+ey*vv};const double z=elevation(u,vv);
+    const auto vaultVertex=[&](int ix,int iy){
+     const double u=lattice.axis[ix],vv=lattice.axis[iy];
+     const sector::V pos{cx+ex*u,cy+ey*vv};const double z=heights[iy*(segments+1)+ix];
      litWallVertex(pos,z,stoneR*2.0f,stoneG*2.0f,stoneB*2.0f);
      glTexCoord2d((u+1.)*3.0,(vv+1.)*3.0);v(pos,z);
     };
-    vaultVertex(u0,v0);vaultVertex(u1,v0);
-    vaultVertex(u1,v1);vaultVertex(u0,v1);
+    vaultVertex(x,y);vaultVertex(x+1,y);
+    vaultVertex(x+1,y+1);vaultVertex(x,y+1);
    }
    auditedEnd();
    // v2.70: keep the cathedral masonry atlas active for the profile-following
@@ -8533,6 +8526,18 @@ int main(int argc,char**argv){for(int i=1;i<argc;++i)if(std::string(argv[i])=="-
   std::fprintf(stderr,"CAPTURE_CAMERA: room=%d x=%.5f y=%.5f yaw_deg=%.1f pitch_deg=%.1f\n",captureCathedralRoom,game.player.x,game.player.y,captureYawDegrees,capturePitchDegrees);
  }
  if(!SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS|SDL_INIT_AUDIO)){std::fprintf(stderr,"SDL: %s\n",SDL_GetError());return 1;}SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE,24);SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE,8);SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER,1);SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,cathedralSweep?1:2);SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,1);SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,cathedralSweep?0:SDL_GL_CONTEXT_PROFILE_COMPATIBILITY);SDL_Window* win=SDL_CreateWindow(RETRO_FPS_WINDOW_TITLE,1280,720,SDL_WINDOW_OPENGL|SDL_WINDOW_RESIZABLE);if(!win){SDL_Quit();return 2;}auto ctx=SDL_GL_CreateContext(win);if(!ctx){std::fprintf(stderr,"GL context: %s\n",SDL_GetError());SDL_DestroyWindow(win);SDL_Quit();return 3;}SDL_GL_SetSwapInterval(1);factoryPalette=profile.rgb;artSeed=game.factorySeed;auto art=createArt();Sound sound;SDL_SetWindowRelativeMouseMode(win,true);bool hasFocus=true,ignoreNextMouse=true;double pitch=(!capturePath.empty()?capturePitchDegrees*3.14159265358979323846/180.0:0.0),animation=0,flash=0,ambientClock=0;bool showControls=false;bool wasFire=false;int lastHealth=game.health,lastPickups=0;bool running=true;Uint64 prev=SDL_GetTicks();
+// Emit real sector benchmark context once, outside measurement and normal gameplay.
+const auto reportBenchmarkContext=[&](const char* mode,double cameraPitch){
+ const auto glText=[](GLenum name){const auto* value=glGetString(name);return value?reinterpret_cast<const char*>(value):"unknown";};
+ int pixelWidth=0,pixelHeight=0,swapInterval=0;
+ const bool sizeKnown=SDL_GetWindowSizeInPixels(win,&pixelWidth,&pixelHeight);
+ const bool swapKnown=SDL_GL_GetSwapInterval(&swapInterval);
+ std::fprintf(stderr,"FPS_BENCHMARK_DEVICE: vendor=%s | renderer=%s | gl_version=%s\n",
+              glText(GL_VENDOR),glText(GL_RENDERER),glText(GL_VERSION));
+ std::fprintf(stderr,"FPS_BENCHMARK_CONTEXT: mode=%s seed=%u level_seed=%u room=%d position=(%.9f,%.9f) yaw_rad=%.9f pitch_rad=%.9f fov_rad=%.9f drawable=%dx%d size_known=%d swap_interval=%d swap_known=%d\n",
+              mode,seed,profile.levelSeed,sector::locate(game.world,game.player),game.player.x,game.player.y,game.yaw,cameraPitch,settings.fov,
+              pixelWidth,pixelHeight,int(sizeKnown),swapInterval,int(swapKnown));
+};
 // Regression mode deliberately bypasses input, audio, simulation and wall-clock animation.
 // A complete camera revolution has identical poses regardless of machine speed.
 if(regressionFrames>0){
@@ -8544,6 +8549,7 @@ if(regressionFrames>0){
  const double hz=double(SDL_GetPerformanceFrequency());
  const double initialYaw=game.yaw;
  const double sweepPitch=cathedralSweep?capturePitchDegrees*3.14159265358979323846/180.:0.;
+ reportBenchmarkContext(cathedralSweep?"cathedral-sweep":"fixed-regression",sweepPitch);
  if(cathedralSweep)std::fprintf(stderr,"Renderer: %s, GL %s\n",glGetString(GL_RENDERER),glGetString(GL_VERSION));
  for(int frame=(cathedralSweep && quickSweep ? -2 : -60);frame<regressionFrames;++frame){
   SDL_PumpEvents();
@@ -8608,6 +8614,7 @@ if(regressionFrames>0){
 const bool fpsBenchmark=autoBenchmarkSeconds>0 || [](){const char* e=std::getenv("RETRO_FPS_BENCHMARK");return e&&std::strcmp(e,"1")==0;}();
 std::ofstream fpsCsv;
 if(fpsBenchmark){fpsCsv.open("retro_fps_sector_fps.csv",std::ios::trunc);
+ reportBenchmarkContext("interactive",pitch);
  fpsCsv<<"elapsed_s,frames,average_fps,average_frame_ms,max_frame_ms,frames_over_33ms,frames_over_50ms,average_render_submit_ms,average_swap_wait_ms,max_render_submit_ms,average_gl_submissions,max_gl_submissions,average_architectural_primitives,max_architectural_primitives\n";
  std::fprintf(stderr,"FPS_BENCHMARK_STARTED: sector renderer; samples every 5 seconds\n");}
 Uint64 fpsWindowStart=SDL_GetPerformanceCounter(),fpsPrevious=fpsWindowStart;
