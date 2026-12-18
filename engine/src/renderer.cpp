@@ -609,10 +609,10 @@ void drawWideRoomTransition(const World& w,int x,int y){
  if(!textureWasEnabled)glDisable(GL_TEXTURE_2D);
 }
 void drawDoorPortal(const World& w,int x,int y){
- const GLboolean textureWasEnabled=glIsEnabled(GL_TEXTURE_2D);
- GLint previousTexture=0;glGetIntegerv(GL_TEXTURE_BINDING_2D,&previousTexture);
  const auto& solids=cachedArchitectureSolids(w,x,y);
  if(solids.empty())return;
+ const GLboolean textureWasEnabled=glIsEnabled(GL_TEXTURE_2D);
+ GLint previousTexture=0;glGetIntegerv(GL_TEXTURE_BINDING_2D,&previousTexture);
  glEnable(GL_TEXTURE_2D);glBindTexture(GL_TEXTURE_2D,architecturalTextures[0]);
  glColor3f(.68f,.68f,.62f);
  // v2.451: the original loop submitted six quads per solid using one
