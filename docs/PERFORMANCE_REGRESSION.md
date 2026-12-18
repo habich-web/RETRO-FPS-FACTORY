@@ -65,3 +65,5 @@ factors, tint and facet sample inputs. Room heights, actual positions, lighting,
 winding and materials remain live. CPU geometry probes must match the former
 profile at all grid and facet samples; Windows visual sweeps and measured
 same-machine regression reports remain required.
+
+The sector door-render index validates reciprocal edge geometry once per door per frame, rather than rescanning all door records for each wall and threshold. It preserves the first valid owner in original order, every Gothic threshold association, and the live animated door object. The ownership probe compares the index against the former wall scan, including malformed and duplicate records and topology changes. This reduces repeated CPU ownership checks, not geometry or draw submissions; measured FPS benefit is not yet verified.

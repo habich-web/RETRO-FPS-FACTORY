@@ -87,6 +87,55 @@ void supports(){
   }
  }
 }
+void doorLookup(){
+ struct Door {int room,wall,otherRoom,otherWall; double openness=0;};
+ const auto gothic=[](int kind){return kind>=72&&kind<=79;};
+ sector::World w;w.rooms.assign(5,room());
+ w.rooms[0].kind=1;w.rooms[1].kind=1;w.rooms[2].kind=79;
+ w.rooms[3].outdoor=true;
+ std::swap(w.rooms[2].walls[0].a,w.rooms[2].walls[0].b);
+ w.rooms[4].walls[0].a.x+=1.; // invalid matching geometry
+ std::vector<Door> doors={
+  {-1,0,1,0},{0,0,4,0},{0,0,1,0,.2},{0,0,2,0,.8},{0,0,3,0},
+  {0,500,2,0},{0,1,0,1},{0,2,2,2},{2,3,1,3}
+ };
+ // Independent reference: the former per-wall scan, preserving original order.
+ auto oldValid=[&](const Door& d,size_t i,size_t wi){
+  int adjacent=-1,remote=-1;
+  if(d.room==int(i)&&d.wall==int(wi)){adjacent=d.otherRoom;remote=d.otherWall;}
+  else if(d.otherRoom==int(i)&&d.otherWall==int(wi)){adjacent=d.room;remote=d.wall;}
+  if(adjacent<0||adjacent==int(i)||size_t(adjacent)>=w.rooms.size()||remote<0||size_t(remote)>=w.rooms[adjacent].walls.size())return -1;
+  const auto& a=w.rooms[i].walls[wi];const auto& b=w.rooms[adjacent].walls[remote];
+  const auto al=sector::len2(a.b-a.a),bl=sector::len2(b.b-b.a);
+  if(!std::isfinite(al)||!std::isfinite(bl)||al<1e-8||bl<1e-8)return -1;
+  const auto close=[](sector::V x,sector::V y){
+   return std::isfinite(x.x)&&std::isfinite(x.y)&&std::isfinite(y.x)&&std::isfinite(y.y)&&sector::len2(x-y)<=.04*.04;
+  };
+  return ((close(a.a,b.a)&&close(a.b,b.b))||(close(a.a,b.b)&&close(a.b,b.a)))?adjacent:-1;
+ };
+ const auto verify=[&](){
+  const auto index=cathedral::renderDoorIndex(w,doors,gothic);
+  for(size_t i=0;i<w.rooms.size();++i)for(size_t wi=0;wi<w.rooms[i].walls.size();++wi){
+   const Door* first=nullptr;int neighbor=-1;bool threshold=false;
+   for(const auto& d:doors){
+    int other=oldValid(d,i,wi);
+    if(other<0)continue;
+    if(!first){first=&d;neighbor=other;}
+    threshold=threshold||(!w.rooms[other].outdoor&&gothic(w.rooms[other].kind));
+   }
+   const auto& match=index[i][wi];
+   check(first==match.first&&neighbor==match.neighbor&&threshold==match.gothicNeighbor,"door index preserves first owner and every Gothic threshold");
+  }
+  return index;
+ };
+ auto index=verify();
+ check(index[0][0].first==&doors[2]&&index[0][0].gothicNeighbor,"duplicate valid Gothic record retains threshold and first owner");
+ doors[2].openness=.67;check(index[0][0].first->openness==.67,"door animation remains live, not copied");
+ w.rooms[1].walls[0].a.x+=2.;index=verify();
+ check(index[0][0].first==&doors[3],"each rebuild rejects changed topology");
+ w.rooms[2].walls[0].a.x=std::numeric_limits<double>::quiet_NaN();verify();
+ w.rooms[2].walls[2].b=w.rooms[2].walls[2].a;verify();
+}
 void ownership(){
  for(double height:{5.99,6.,7.99,8.,12.})for(int kind:{0,72,73})for(bool outside:{false,true}){
   auto r=room();r.ceil=height;r.kind=kind;r.outdoor=outside;
@@ -189,6 +238,6 @@ void trim(){
  boxes.clear();molding(15,9,false,401,true,true);check(!boxes.empty(),"full ornament mode preserves distant trim");
 }
 int main(int argc,char** argv){check(argc==2,"case required");std::string c=argv[1];
- if(c=="molding")trim();else if(c=="profile"){profile();latticeProfile();}else if(c=="ownership")ownership();else if(c=="mesh")canopy();else if(c=="supports")supports();else check(false,"unknown case");
+ if(c=="molding")trim();else if(c=="profile"){profile();latticeProfile();}else if(c=="ownership"){ownership();doorLookup();}else if(c=="mesh")canopy();else if(c=="supports")supports();else check(false,"unknown case");
  std::printf("PASS cathedral behavior: %s\n",argv[1]);
 }

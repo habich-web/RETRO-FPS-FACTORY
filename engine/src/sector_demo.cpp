@@ -4732,6 +4732,8 @@ if(activeGeometryProbe())std::fprintf(stderr,"GEOMETRY_PROBE_ACTIVE: mode=%s exe
 // These isolate COLOR/DEPTH contributions, not ownership of every visible pixel.
 const auto isolatePass=[](){const char* p=std::getenv("RETRO_FPS_ISOLATE_PASS");return p?std::string(p):std::string();}();
 
+// Validate reciprocal door geometry once per door rather than repeatedly per wall.
+const auto doorRenderIndex=cathedral::renderDoorIndex(w,game.doors,isGothicMasonryKind);
 for(size_t i=0;i<w.rooms.size();++i){ArchitectureTraceScope roomTrace(static_cast<int>(i));auto& r=w.rooms[i];const bool thresholdMasonry=cathedralAtmosphere || cathedral::thresholdMasonry(w,game.doors,i);gothicMasonryRoom=!r.outdoor && isGothicMasonryKind(r.kind);setRoomLights(r,game.factorySeed);if(isolatePass=="lighting")roomLights.clear();{PrimitivePassScope pass("floor");surface(r,false,art,thresholdMasonry);}{PrimitivePassScope pass("ceiling");const bool fogOn=glIsEnabled(GL_FOG)==GL_TRUE,alphaOn=glIsEnabled(GL_ALPHA_TEST)==GL_TRUE;beginRoofProbe();probeRoofColor=true;// Capture-only room attribution: suppress all planar ceiling submissions
 // except the requested room. This makes a green ceiling hotspot traceable
 // without changing normal rendering or touching the door/portal passes.
@@ -4749,59 +4751,21 @@ const bool includeWallRoom=!wallRoomFilter || std::string(wallRoomFilter)==std::
 // v2.76: Attribute cathedral material to the actual shared wall, not
 // every wall of an adjacent procedural room. A room-wide override masked
 // the source of green walls and could recolor unrelated corridors.
-const auto validDoorWall=[&](const auto& door,size_t wallIndex)->int{
- int adjacent=-1,remote=-1;
- if(door.room==static_cast<int>(i) && door.wall==static_cast<int>(wallIndex)){
-  adjacent=door.otherRoom;remote=door.otherWall;
- }else if(door.otherRoom==static_cast<int>(i) && door.otherWall==static_cast<int>(wallIndex)){
-  adjacent=door.room;remote=door.wall;
- }
- if(adjacent<0 || adjacent==static_cast<int>(i) ||
-    static_cast<size_t>(adjacent)>=w.rooms.size() ||
-    remote<0 || static_cast<size_t>(remote)>=w.rooms[adjacent].walls.size())return -1;
- // v2.79: A door record is only reciprocal when its two wall segments
- // occupy the same physical opening. Index validity alone is insufficient:
- // procedural regeneration can leave indices pointing at unrelated walls.
- const auto& nearWall=r.walls[wallIndex];
- const auto& farWall=w.rooms[adjacent].walls[static_cast<size_t>(remote)];
- const auto nearLength=sector::len2(nearWall.b-nearWall.a);
- const auto farLength=sector::len2(farWall.b-farWall.a);
- if(!std::isfinite(nearLength)||!std::isfinite(farLength)||
-    nearLength<1e-8||farLength<1e-8)return -1;
- constexpr double endpointToleranceSquared=.04*.04;
- const auto close=[](sector::V a,sector::V b){
-  return std::isfinite(a.x)&&std::isfinite(a.y)&&
-         std::isfinite(b.x)&&std::isfinite(b.y)&&
-         sector::len2(a-b)<=endpointToleranceSquared;
- };
- const bool sameDirection=close(nearWall.a,farWall.a)&&close(nearWall.b,farWall.b);
- const bool oppositeDirection=close(nearWall.a,farWall.b)&&close(nearWall.b,farWall.a);
- if(!sameDirection&&!oppositeDirection)return -1;
- return adjacent;
-};
-// v2.92: Keep the immediate stone threshold continuous on the corridor
-// side of a cathedral entrance. Only the short wall spans physically near
-// a validated cathedral door inherit the stone atlas; distant procedural
-// corridor walls retain their generated theme. This is visual-only.
+const auto& doorMatches=doorRenderIndex[i];
+// Keep nearby cathedral threshold material local to each validated entrance.
+// Duplicate door records on one wall cannot change the proximity predicate.
 struct CathedralThresholdEdge { sector::V a,b,midpoint; };
 std::vector<CathedralThresholdEdge> cathedralThresholdEdges;
 if(!r.outdoor && !isGothicMasonryKind(r.kind)){
- for(const auto& door:game.doors){
-  for(size_t candidate=0;candidate<r.walls.size();++candidate){
-   const int other=validDoorWall(door,candidate);
-   if(other<0 || static_cast<size_t>(other)>=w.rooms.size() ||
-      w.rooms[other].outdoor || !isGothicMasonryKind(w.rooms[other].kind))continue;
-   const auto& edge=r.walls[candidate];
-   // v2.95: only finite, non-collapsed doorway edges can own a
-   // cathedral material transition. Reject malformed generated edges
-   // before their coordinates enter the proximity search.
-   const sector::V edgeDelta=edge.b-edge.a;
-   const double edgeLength2=sector::len2(edgeDelta);
-   if(!std::isfinite(edge.a.x)||!std::isfinite(edge.a.y)||
-      !std::isfinite(edge.b.x)||!std::isfinite(edge.b.y)||
-      !std::isfinite(edgeLength2)||edgeLength2<1e-8)continue;
-   cathedralThresholdEdges.push_back({edge.a,edge.b,(edge.a+edge.b)*.5});
-  }
+ for(size_t candidate=0;candidate<r.walls.size();++candidate){
+  if(!doorMatches[candidate].gothicNeighbor)continue;
+  const auto& edge=r.walls[candidate];
+  const sector::V edgeDelta=edge.b-edge.a;
+  const double edgeLength2=sector::len2(edgeDelta);
+  if(!std::isfinite(edge.a.x)||!std::isfinite(edge.a.y)||
+     !std::isfinite(edge.b.x)||!std::isfinite(edge.b.y)||
+     !std::isfinite(edgeLength2)||edgeLength2<1e-8)continue;
+  cathedralThresholdEdges.push_back({edge.a,edge.b,(edge.a+edge.b)*.5});
  }
 }
 constexpr double cathedralThresholdRadius2=2.5*2.5;
@@ -4879,10 +4843,8 @@ for(size_t wallIndex=0;wallIndex<r.walls.size();++wallIndex){
  }
  // A valid reciprocal door is authoritative even when a stale neighbor
  // index still points at a different generated room.
- for(const auto& door:game.doors){
-  const int doorNeighbor=validDoorWall(door,wallIndex);
-  if(doorNeighbor>=0){resolvedWallNeighbor=doorNeighbor;break;}
- }
+ const auto& currentDoorMatch=doorMatches[wallIndex];
+ if(currentDoorMatch.first)resolvedWallNeighbor=currentDoorMatch.neighbor;
  const bool hasValidPortalNeighbor=resolvedWallNeighbor>=0 &&
    static_cast<size_t>(resolvedWallNeighbor)<w.rooms.size();
  if(isolatePass=="solid_walls" && !hasValidPortalNeighbor)continue;
@@ -4940,9 +4902,7 @@ for(size_t wallIndex=0;wallIndex<r.walls.size();++wallIndex){
  // a stone doorstep across those openings creates an unintended stripe.
  // Require an actual, geometrically validated door before drawing a sill.
  const bool hasValidatedCathedralDoor=hasValidPortalNeighbor &&
-   std::any_of(game.doors.begin(),game.doors.end(),[&](const auto& door){
-    return validDoorWall(door,wallIndex)==resolvedWallNeighbor;
-   });
+   currentDoorMatch.first && currentDoorMatch.neighbor==resolvedWallNeighbor;
  // v2.97: Give the corridor side of a verified cathedral doorway a
  // narrow, physical stone threshold. The previous wall-only transition
  // left the generic seed-colored floor atlas exposed immediately beneath
@@ -5226,10 +5186,7 @@ for(size_t wallIndex=0;wallIndex<r.walls.size();++wallIndex){
  // v2.77: only an in-bounds reciprocal door can own this wall.
  // Previously an orphaned door record could suppress an otherwise valid
  // solid wall and leave the factory background exposed through the opening.
- const sector::Door* portalDoor=nullptr;
- for(const auto& d:game.doors){
-  if(validDoorWall(d,wallIndex)>=0){portalDoor=&d;break;}
- }
+ const sector::Door* portalDoor=currentDoorMatch.first;
  const bool isDoor=portalDoor!=nullptr;
   if(isDoor){
    WallAuditScope doorAudit(static_cast<int>(i),static_cast<int>(wallIndex),wall.neighbor,"door_header_or_frame");

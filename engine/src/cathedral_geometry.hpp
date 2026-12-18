@@ -2,8 +2,45 @@
 #include <algorithm>
 #include <cmath>
 #include <array>
+#include <vector>
 // Shared, deterministic Gothic vault profile for mesh, supports and lamps.
 namespace cathedral {
+// Renderer-only door ownership index, rebuilt from live topology once per frame.
+// Retain the first geometrically valid door in source order; remember any
+// additional Gothic neighbor for the corridor's threshold material.
+template<class Door> struct RenderDoorMatch {
+ const Door* first=nullptr;
+ int neighbor=-1;
+ bool gothicNeighbor=false;
+};
+template<class World,class Doors,class Gothic>
+auto renderDoorIndex(const World& world,const Doors& doors,Gothic gothic){
+ using Match=RenderDoorMatch<typename Doors::value_type>;
+ std::vector<std::vector<Match>> index(world.rooms.size());
+ for(std::size_t i=0;i<world.rooms.size();++i)index[i].resize(world.rooms[i].walls.size());
+ const auto distance2=[](auto a,auto b){const auto d=a-b;return d.x*d.x+d.y*d.y;};
+ const auto close=[&](auto a,auto b){
+  return std::isfinite(a.x)&&std::isfinite(a.y)&&std::isfinite(b.x)&&std::isfinite(b.y)&&distance2(a,b)<=.04*.04;
+ };
+ const auto validRoom=[&](int i){return i>=0&&static_cast<std::size_t>(i)<world.rooms.size();};
+ for(const auto& door:doors){
+  if(!validRoom(door.room)||!validRoom(door.otherRoom)||door.room==door.otherRoom||door.wall<0||door.otherWall<0)continue;
+  const auto& a=world.rooms[door.room];const auto& b=world.rooms[door.otherRoom];
+  if(static_cast<std::size_t>(door.wall)>=a.walls.size()||static_cast<std::size_t>(door.otherWall)>=b.walls.size())continue;
+  const auto& av=a.walls[door.wall];const auto& bv=b.walls[door.otherWall];
+  const double al=distance2(av.a,av.b),bl=distance2(bv.a,bv.b);
+  if(!std::isfinite(al)||!std::isfinite(bl)||al<1e-8||bl<1e-8)continue;
+  if(!((close(av.a,bv.a)&&close(av.b,bv.b))||(close(av.a,bv.b)&&close(av.b,bv.a))))continue;
+  auto add=[&](int room,int wall,int other){
+   auto& m=index[room][wall];
+   if(!m.first){m.first=&door;m.neighbor=other;}
+   const auto& neighbor=world.rooms[other];
+   m.gothicNeighbor=m.gothicNeighbor||(!neighbor.outdoor&&gothic(neighbor.kind));
+  };
+  add(door.room,door.wall,door.otherRoom);add(door.otherRoom,door.otherWall,door.room);
+ }
+ return index;
+}
 // Positive overlap is required at a bearing; mere contact can crack with
 // floating-point transforms. Shared by construction and continuity checks.
 inline constexpr double bearingInset=.10;
