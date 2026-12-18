@@ -17,7 +17,9 @@ inline bool thresholdMasonry(const sector::World& world,
  };
  const auto shared=[&](const auto& a,const auto& b){
   const double length2=sector::len2(a.b-a.a);
+  const double otherLength2=sector::len2(b.b-b.a);
   return std::isfinite(length2)&&length2>1e-8 &&
+   std::isfinite(otherLength2)&&otherLength2>1e-8 &&
    ((close(a.a,b.a)&&close(a.b,b.b))||(close(a.a,b.b)&&close(a.b,b.a)));
  };
  for(const auto& edge:room.walls){
