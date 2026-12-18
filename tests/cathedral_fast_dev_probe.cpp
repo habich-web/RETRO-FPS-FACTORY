@@ -13,8 +13,11 @@ bool near(double a,double b){return std::abs(a-b)<1e-8;}
 struct Vertex {double x,y,z,u,v;};
 std::vector<Vertex> vertices;
 bool textured=false; int texture=0; double tu=0,tv=0;
-constexpr int GL_TEXTURE_2D=1, GL_QUADS=2;
-void glEnable(int){textured=true;}
+constexpr int GL_TEXTURE_2D=1, GL_QUADS=2, GL_CULL_FACE=3;
+bool culled=false;
+void glEnable(int cap){if(cap==GL_TEXTURE_2D)textured=true;else if(cap==GL_CULL_FACE)culled=true;else check(false,"unknown GL capability");}
+void glDisable(int cap){if(cap==GL_TEXTURE_2D)textured=false;else if(cap==GL_CULL_FACE)culled=false;else check(false,"unknown GL capability");}
+bool glIsEnabled(int cap){if(cap==GL_TEXTURE_2D)return textured;if(cap==GL_CULL_FACE)return culled;check(false,"unknown GL capability");return false;}
 void glBindTexture(int,int id){texture=id;}
 void glBegin(int){}
 void glColor3f(float,float,float){}
@@ -49,7 +52,6 @@ void molding(int mask,int owner,bool outside,double distanceSquared,bool visible
  // MOLDING
  }
 }
-void glDisable(int){textured=false;}
 struct OrderedArchitectureBatch {};
 struct WallAuditScope {WallAuditScope(int,int,int,const char*){}};
 bool isDoorWall(int,size_t wi,const std::vector<int>& doors){return std::find(doors.begin(),doors.end(),int(wi))!=doors.end();}
@@ -123,7 +125,10 @@ void canopy(){
  vertices.clear();textured=false;texture=0;
  auto r=room();r.floor=floor;r.ceil=floor+height;
  const double minX=-3.,maxX=minX+width,minY=2.,maxY=12.;
+ culled=(floor==0.);
+ const bool originalCull=culled;
  mesh(minX,maxX,minY,maxY,r);
+ check(culled==originalCull,"canopy restores culling state");
  check(!vertices.empty()&&vertices.size()%4==0,"complete canopy quads");
  double area=0;auto p=cathedral::profile(r.ceil,r.floor);
  for(size_t i=0;i<vertices.size();i+=4){
