@@ -59,6 +59,8 @@ struct ArchitecturalQueryCache {
  // v2.468: lazy per-frame collision geometry cache; empty vectors are cached too.
  std::vector<std::vector<ArchitectureBox>> solidGeometry;
  std::vector<std::uint32_t> solidGeometryReady;
+ std::vector<std::string> solidGeometryRows;
+ std::uint32_t solidGeometryEpoch=0;
  std::vector<int> wallZones;
  // v2.473: shared integer-grid ceiling samples for flat and owned roofs.
  // The same vertex is sampled repeatedly by adjacent tiles and roof passes.
@@ -70,6 +72,13 @@ struct ArchitecturalQueryCache {
   // This dependency must expire too, even if the frame stamp wraps around.
   invalidateIndoorFootprintMask();
   const bool dimensionsChanged=(width!=w.width()||height!=w.height());
+  if(solidGeometryEpoch==0||dimensionsChanged||solidGeometryRows!=w.rows){
+   solidGeometryRows=w.rows;
+   if(++solidGeometryEpoch==0){
+    std::fill(solidGeometryReady.begin(),solidGeometryReady.end(),0u);
+    solidGeometryEpoch=1;
+   }
+  }
   world=&w;width=w.width();height=w.height();active=true;paletteReady=false;
   // Changing map dimensions must invalidate old slots even when epochs match.
   if(dimensionsChanged){
@@ -139,7 +148,7 @@ struct ArchitecturalFrameScope {
  ArchitecturalFrameScope(const ArchitecturalFrameScope&)=delete;
  ArchitecturalFrameScope& operator=(const ArchitecturalFrameScope&)=delete;
 };
-// Geometry is generated at most once per tile during a frame. Returning a
+// Geometry is generated at most once per tile until map rows change. Returning a
 // const reference avoids copying vectors in the portal and ceiling passes.
 const std::vector<ArchitectureBox>& cachedArchitectureSolids(const World& w,int x,int y){
  const int idx=architecturalQueryCache.index(w,x,y);
@@ -151,9 +160,9 @@ const std::vector<ArchitectureBox>& cachedArchitectureSolids(const World& w,int 
   return fallback;
  }
  const size_t i=size_t(idx);
- if(architecturalQueryCache.solidGeometryReady[i]!=architecturalQueryCache.frameEpoch){
+ if(architecturalQueryCache.solidGeometryReady[i]!=architecturalQueryCache.solidGeometryEpoch){
   architecturalQueryCache.solidGeometry[i]=architectureSolids(w,x,y);
-  architecturalQueryCache.solidGeometryReady[i]=architecturalQueryCache.frameEpoch;
+  architecturalQueryCache.solidGeometryReady[i]=architecturalQueryCache.solidGeometryEpoch;
  }
  return architecturalQueryCache.solidGeometry[i];
 }
@@ -309,7 +318,7 @@ void architecturalTexturedBox(double x0,double y0,double z0,double x1,double y1,
 // against its own lintel. This solid has two faces and four sealed edges.
 void gothicPortalAshlar(double u0,double h0,double u1,double h1,
                         double depth0,double depth1,double halfBand,
-                        bool alongX){
+                        bool alongX,bool batchOpen=false){
  const double du=u1-u0,dh=h1-h0;
  const double length=std::sqrt(du*du+dh*dh);
  if(length<1e-8)return;
@@ -318,7 +327,7 @@ void gothicPortalAshlar(double u0,double h0,double u1,double h1,
   glTexCoord2d(u,h);
   if(alongX)vertex(u,h,d);else vertex(d,h,u);
  };
- glBegin(GL_QUADS);
+ if(!batchOpen)glBegin(GL_QUADS);
  for(int face=0;face<2;++face){
   const double d=face?depth1:depth0;
   emit(u0+nu,h0+nh,d);emit(u1+nu,h1+nh,d);
@@ -331,7 +340,7 @@ void gothicPortalAshlar(double u0,double h0,double u1,double h1,
   emit(a[i][0],a[i][1],depth0);emit(a[j][0],a[j][1],depth0);
   emit(a[j][0],a[j][1],depth1);emit(a[i][0],a[i][1],depth1);
  }
- glEnd();
+ if(!batchOpen)glEnd();
 }
 // v2.430: a solid triangular spandrel, tied to the *shared portal lintel*.
 // The lower diagonal is the visible pointed Gothic aperture boundary.
@@ -497,6 +506,7 @@ void drawWideRoomTransition(const World& w,int x,int y){
  // arch profiles stopped at the threshold plane and looked disconnected
  // from the ceiling when seen obliquely. The ribs extend into both rooms,
  // but remain in the upper 10% of the one-unit-tall sector.
+ glBegin(GL_QUADS);
  for(int face=0;face<2;++face){
   const double d=face==0?depth0-.24:depth1+.24;
   for(int side=0;side<2;++side){
@@ -510,10 +520,11 @@ void drawWideRoomTransition(const World& w,int x,int y){
     const double z0=.865+.072*t0,z1=.865+.072*t1;
     const float tone=course==1?.60f:.69f;
     masonryColor(tone,tone*.95f,tone*.87f);
-    portalVoussoir(u0,u1,z0,z1,d-.055,d+.055,.024,alongX);
+    portalVoussoir(u0,u1,z0,z1,d-.055,d+.055,.024,alongX,true);
    }
   }
  }
+ glEnd();
  // The central ceiling spine runs through the threshold and projects
  // beyond its faces, providing a continuous visual load path to the vault.
  masonryColor(.66f,.64f,.60f);
@@ -574,12 +585,13 @@ void drawWideRoomTransition(const World& w,int x,int y){
  // v2.440: diagonal ribs follow the pointed opening rather than
  // spanning it with an opaque horizontal stripe. They are thin
  // face-mounted relief and leave the central walkable span clear.
+ glBegin(GL_QUADS);
  for(int face=0;face<2;++face){
   const double d=face==0?depth0-.028:depth1+.028;
   for(int side=0;side<2;++side){
    const double edge=side?end:start;
    masonryColor(.74f,.69f,.61f);
-   portalVoussoir(edge,middle,.80,.925,d-.016,d+.016,.012,alongX);
+   portalVoussoir(edge,middle,.80,.925,d-.016,d+.016,.012,alongX,true);
   }
  }
  // Three large voussoir-like relief blocks on each side, not dozens of
@@ -591,9 +603,10 @@ void drawWideRoomTransition(const World& w,int x,int y){
    const double u0=edge+(middle-edge)*t0,u1=edge+(middle-edge)*t1;
    const double z0=.80+.125*t0,z1=.80+.125*t1;
    masonryColor(i%2?.60f:.68f,i%2?.58f:.65f,i%2?.56f:.61f);
-   portalVoussoir(u0,u1,z0,z1,depth0-.015,depth1+.015,.012,alongX);
+   portalVoussoir(u0,u1,z0,z1,depth0-.015,depth1+.015,.012,alongX,true);
   }
  }
+ glEnd();
  // One GL_QUADS batch for all opaque textured cuboids in this portal.
  // OpenGL's depth buffer resolves their intersections with the arch prisms.
  if(!masonry.empty()){
@@ -609,10 +622,10 @@ void drawWideRoomTransition(const World& w,int x,int y){
  if(!textureWasEnabled)glDisable(GL_TEXTURE_2D);
 }
 void drawDoorPortal(const World& w,int x,int y){
- const GLboolean textureWasEnabled=glIsEnabled(GL_TEXTURE_2D);
- GLint previousTexture=0;glGetIntegerv(GL_TEXTURE_BINDING_2D,&previousTexture);
  const auto& solids=cachedArchitectureSolids(w,x,y);
  if(solids.empty())return;
+ const GLboolean textureWasEnabled=glIsEnabled(GL_TEXTURE_2D);
+ GLint previousTexture=0;glGetIntegerv(GL_TEXTURE_BINDING_2D,&previousTexture);
  glEnable(GL_TEXTURE_2D);glBindTexture(GL_TEXTURE_2D,architecturalTextures[0]);
  glColor3f(.68f,.68f,.62f);
  // v2.451: the original loop submitted six quads per solid using one
@@ -849,6 +862,7 @@ void drawDoorPortal(const World& w,int x,int y){
    // v2.429: closed extruded Gothic mouldings on both faces of the
    // *actual* collision lintel. The depth stays outside the aperture and
    // the stone thickness is perpendicular to the slope, not axis-aligned.
+   glBegin(GL_QUADS);
    for(int course=0;course<2;++course){
     const double courseOffset=course*.019;
     const double band=course==0?.014:.009;
@@ -858,9 +872,10 @@ void drawDoorPortal(const World& w,int x,int y){
      const double foot=mid+side*(half-courseOffset);
      const double depth0=faceDepth+(face<0?-.008:.001);
      const double depth1=faceDepth+(face<0?-.001:.008);
-     gothicPortalAshlar(foot,spring,mid,crown,depth0,depth1,band,alongX);
+     gothicPortalAshlar(foot,spring,mid,crown,depth0,depth1,band,alongX,true);
     }
    }
+   glEnd();
    // A restrained central keystone aligns with the actual lintel crown.
    glColor3f(.83f*warmStone,.77f*warmStone,.68f*warmStone);
    if(alongX)architecturalTexturedBox(mid-.025,crown-.015,faceDepth-.005,
@@ -1832,23 +1847,31 @@ void drawVaultedCeiling(const World& w,int x,int y,int palette,float light){
  glDisable(GL_TEXTURE_2D);
  // v1.17: continuous segmented pointed ribs, paired springers and a boss.
  // All parts remain decorative and above the playable collision volume.
- const auto ribHeight=[](double t){
-  const double d=std::abs(2.0*t-1.0);
-  return .846 + .108*(1.0-d*d)*(1.0-.16*d);
- };
- const int segments=20;
+ constexpr int segments=20;
+ struct RibSegment {double t0,t1,lo,hi;float shade;};
+ static const auto profile=[](){
+  std::array<RibSegment,segments> result{};
+  const auto ribHeight=[](double t){
+   const double d=std::abs(2.0*t-1.0);
+   return .846 + .108*(1.0-d*d)*(1.0-.16*d);
+  };
+  for(int i=0;i<segments;++i){
+   const double t0=double(i)/segments,t1=double(i+1)/segments;
+   const double h0=ribHeight(t0),h1=ribHeight(t1);
+   const double mid=(t0+t1)*.5;
+   result[i]={t0,t1,std::min(h0,h1)-.011,std::max(h0,h1)+.007,float(.72+.22*(1.-std::abs(2.*mid-1.)))};
+  }
+  return result;
+ }();
+ const bool ceilingProbe=geometryProbeMode()==2;
  // v2.455: batch all 91 decorative cuboids in one immediate-mode call.
  glBegin(GL_QUADS);
  for(int axis=0;axis<2;++axis){
   for(int band=0;band<2;++band){
    const double anchor=band==0?.145:.855;
    for(int i=0;i<segments;++i){
-    const double t0=double(i)/segments,t1=double(i+1)/segments;
-    const double h0=ribHeight(t0),h1=ribHeight(t1);
-    const double lo=std::min(h0,h1)-.011,hi=std::max(h0,h1)+.007;
-    const double mid=(t0+t1)*.5;
-    const float shade=float(.72+.22*(1.-std::abs(2.*mid-1.)));
-    if(geometryProbeMode()==2)glColor3f(1.f,0.f,0.f);
+    const auto& [t0,t1,lo,hi,shade]=profile[i];
+    if(ceilingProbe)glColor3f(1.f,0.f,0.f);
     else glColor3f(.48f*intensity*shade,.51f*intensity*shade,.56f*intensity*shade);
     if(axis==0)emitArchitecturalBox(x+t0,lo,y+anchor-.018,x+t1,hi,y+anchor+.018);
     else emitArchitecturalBox(x+anchor-.018,lo,y+t0,x+anchor+.018,hi,y+t1);
@@ -1884,6 +1907,20 @@ void drawGrandRoofSpan(const World& w,int x,int y,int palette,float light){
  const unsigned seed=fixtureHash(x/5,y/5,palette);
  const int style=int(seed%3u);
  const float brightness=std::clamp(light,.25f,1.15f);
+ struct SpanSegment {double a,b,bottom,top;float shade;};
+ static const auto profiles=[](){
+  std::array<std::array<SpanSegment,20>,3> result{};
+  for(int style=0;style<3;++style)for(int step=0;step<20;++step){
+   const double a=-2.4+step*.24,b=a+.24;
+   const auto elevation=[&](double t){
+    const double n=std::abs(t)/2.4;
+    return .855+.115*(style==0?1.-n*n:style==1?1.-n:std::sqrt(std::max(0.,1.-n*n)));
+   };
+   result[style][step]={a,b,std::min(elevation(a),elevation(b))-.018,
+     std::max(elevation(a),elevation(b))+.012,float(.60+.30*(1.-std::abs((a+b)/4.8)))};
+  }
+  return result;
+ }();
  glDisable(GL_TEXTURE_2D);
  // v2.456: one GL_QUADS submission for all cuboids in this roof assembly.
  glBegin(GL_QUADS);
@@ -1892,14 +1929,8 @@ void drawGrandRoofSpan(const World& w,int x,int y,int palette,float light){
   for(int lane=0;lane<2;++lane){
    const double fixed=lane==0?-1.7:1.7;
    for(int step=0;step<20;++step){
-    const double a=-2.4+step*.24,b=a+.24;
-    const auto elevation=[&](double t){
-     const double n=std::abs(t)/2.4;
-     return .855+.115*(style==0?1.-n*n:style==1?1.-n:std::sqrt(std::max(0.,1.-n*n)));
-    };
-    const double bottom=std::min(elevation(a),elevation(b))-.018;
-    const double top=std::max(elevation(a),elevation(b))+.012;
-    const float shade=brightness*float(.60+.30*(1.-std::abs((a+b)/4.8)));
+    const auto& [a,b,bottom,top,baseShade]=profiles[style][step];
+    const float shade=brightness*baseShade;
     glColor3f(.46f*shade,.52f*shade,.60f*shade);
     if(axis==0)emitArchitecturalBox(x+.5+a,bottom,y+.5+fixed-.055,x+.5+b,top,y+.5+fixed+.055);
     else emitArchitecturalBox(x+.5+fixed-.055,bottom,y+.5+a,x+.5+fixed+.055,top,y+.5+b);
@@ -1928,13 +1959,10 @@ void drawMonumentalArcade(const World& w,int x,int y,int palette,float light){
  const int profile=int(seed%4u);
  const float lit=std::clamp(light,.28f,1.12f);
  const double cx=x+.5,cy=y+.5;
- glDisable(GL_TEXTURE_2D);
- // v2.456: one GL_QUADS submission for all cuboids in this roof assembly.
- glBegin(GL_QUADS);
- // Four parallel flying ribs in each axis create a monumental overhead nave.
- for(int axis=0;axis<2;++axis)for(int lane=-1;lane<=1;lane+=2){
-  const double offset=lane*2.38;
-  for(int segment=0;segment<28;++segment){
+ struct ArcadeSegment {double a,b,low,high;float shade;};
+ static const auto profiles=[](){
+  std::array<std::array<ArcadeSegment,28>,4> result{};
+  for(int profile=0;profile<4;++profile)for(int segment=0;segment<28;++segment){
    const double a=-3.38+segment*(6.76/28.0);
    const double b=-3.38+(segment+1)*(6.76/28.0);
    const auto height=[&](double t){
@@ -1944,7 +1972,19 @@ void drawMonumentalArcade(const World& w,int x,int y,int palette,float light){
    };
    const double low=std::min(height(a),height(b))-.014;
    const double high=std::max(height(a),height(b))+.012;
-   const float shade=lit*float(.54+.32*(1.-std::abs((a+b)/6.76)));
+   result[profile][segment]={a,b,low,high,float(.54+.32*(1.-std::abs((a+b)/6.76)))};
+  }
+  return result;
+ }();
+ glDisable(GL_TEXTURE_2D);
+ // v2.456: one GL_QUADS submission for all cuboids in this roof assembly.
+ glBegin(GL_QUADS);
+ // Four parallel flying ribs in each axis create a monumental overhead nave.
+ for(int axis=0;axis<2;++axis)for(int lane=-1;lane<=1;lane+=2){
+  const double offset=lane*2.38;
+  for(int segment=0;segment<28;++segment){
+   const auto& [a,b,low,high,baseShade]=profiles[profile][segment];
+   const float shade=lit*baseShade;
    glColor3f(.51f*shade,.56f*shade,.63f*shade);
    if(axis==0)emitArchitecturalBox(cx+a,low,cy+offset-.085,cx+b,high,cy+offset+.085);
    else emitArchitecturalBox(cx+offset-.085,low,cy+a,cx+offset+.085,high,cy+b);
@@ -2923,19 +2963,28 @@ void drawMonumentalCathedral(const World& w,int x,int y,int palette,float light)
  // chamber while preserving identical vertex coordinates and colors.
  struct VaultSample { float r,g,b; double x,y,z; };
  VaultSample vaultSamples[kVaultTiles+1][kVaultTiles+1];
- constexpr double lightPositions[4][2]={{-.76,-.76},{.76,-.76},{-.76,.76},{.76,.76}};
- for(int iy=0;iy<=kVaultTiles;++iy)for(int ix=0;ix<=kVaultTiles;++ix){
-  const double u=-1.+2.*ix/kVaultTiles,v=-1.+2.*iy/kVaultTiles;
-  const double crown=1.-std::max(std::abs(u),std::abs(v));
-  const double directional=.82+.18*(.5+.5*(-.6*u+.4*v));
-  const double base=(.56+.26*crown)*directional;
-  double warm=0.,cool=0.;
-  for(int lamp=0;lamp<4;++lamp){
-   const double du=u-lightPositions[lamp][0],dv=v-lightPositions[lamp][1];
-   const double falloff=1./(1.+8.*(du*du+dv*dv));
-   if(((lamp+int(seed&1u))&1)==0)warm+=falloff;
-   else cool+=falloff;
+ // The normalized vault lattice is independent of chamber, camera and palette.
+ struct VaultLightBasis { double u,v,base,even,odd; };
+ static const auto lightBasis=[](){
+  std::array<std::array<VaultLightBasis,kVaultTiles+1>,kVaultTiles+1> result{};
+  constexpr double lightPositions[4][2]={{-.76,-.76},{.76,-.76},{-.76,.76},{.76,.76}};
+  for(int iy=0;iy<=kVaultTiles;++iy)for(int ix=0;ix<=kVaultTiles;++ix){
+   const double u=-1.+2.*ix/kVaultTiles,v=-1.+2.*iy/kVaultTiles;
+   const double crown=1.-std::max(std::abs(u),std::abs(v));
+   const double directional=.82+.18*(.5+.5*(-.6*u+.4*v));
+   auto& b=result[iy][ix];b.u=u;b.v=v;b.base=(.56+.26*crown)*directional;
+   for(int lamp=0;lamp<4;++lamp){
+    const double du=u-lightPositions[lamp][0],dv=v-lightPositions[lamp][1];
+    const double falloff=1./(1.+8.*(du*du+dv*dv));
+    if((lamp&1)==0)b.even+=falloff;else b.odd+=falloff;
+   }
   }
+  return result;
+ }();
+ for(int iy=0;iy<=kVaultTiles;++iy)for(int ix=0;ix<=kVaultTiles;++ix){
+  const auto& b=lightBasis[iy][ix];
+  const double u=b.u,v=b.v,base=b.base;
+  const double warm=(seed&1u)?b.odd:b.even,cool=(seed&1u)?b.even:b.odd;
   VaultSample& sample=vaultSamples[iy][ix];
   sample.r=brightness*float(std::clamp((.67+stoneWarm)*base+.13*warm+.025*cool,0.,1.));
   sample.g=brightness*float(std::clamp((.68+.30*stoneWarm+.25*stoneCool)*base+.085*warm+.075*cool,0.,1.));
@@ -4178,7 +4227,8 @@ void renderScene(const World& w,const Player& p,const Combat& combat,int width,i
  const ArchitecturalDetailView detailView(topPlane/nearPlane,double(width)/double(height),p.pitch);
  // v2.486: diagnostic flags are invariant for this render call. The former
  // per-tile getenv/strcmp path was invoked thousands of times per frame.
- const bool preserveAllOrnaments=gArchitectureDiagnosticMode!=0 || geometryProbeMode()!=0;
+ const int frameGeometryProbeMode=geometryProbeMode();
+ const bool preserveAllOrnaments=gArchitectureDiagnosticMode!=0 || frameGeometryProbeMode!=0;
  const int drawMinX=std::max(0,int(std::floor(p.x))-kWorldDrawMargin);
  const int drawMaxX=std::min(w.width(),int(std::floor(p.x))+kWorldDrawMargin+1);
  const int drawMinY=std::max(0,int(std::floor(p.y))-kWorldDrawMargin);
@@ -4300,7 +4350,7 @@ void renderScene(const World& w,const Player& p,const Combat& combat,int width,i
    // v2.495: only the opaque base wall uses this procedural point-light
    // sample. Enclosed walls and F9 backing diagnostics emit no base wall.
    const bool emitOpaqueWallBacking=gArchitectureDiagnosticMode!=2 && wallHasExposedFace;
-   const int wallProbeMode=geometryProbeMode();
+   const int wallProbeMode=frameGeometryProbeMode;
    const auto pointLight=emitOpaqueWallBacking && wallProbeMode!=1
       ? ProceduralLighting::sample(float(x)+.5f,float(y)+.5f,unsigned(combat.profile.palette))
       : decltype(ProceduralLighting::sample(0.f,0.f,0u)){1.f,1.f,1.f};
