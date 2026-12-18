@@ -13,23 +13,74 @@ bool near(double a,double b){return std::abs(a-b)<1e-8;}
 struct Vertex {double x,y,z,u,v;};
 std::vector<Vertex> vertices;
 bool textured=false; int texture=0; double tu=0,tv=0;
+bool recordingBatch=false,batchOpen=false;
+int batchBegins=0;
+std::array<float,3> currentColor{};
+std::vector<std::array<double,10>> batchVertices;
 constexpr int GL_TEXTURE_2D=1, GL_QUADS=2, GL_CULL_FACE=3;
 bool culled=false;
 void glEnable(int cap){if(cap==GL_TEXTURE_2D)textured=true;else if(cap==GL_CULL_FACE)culled=true;else check(false,"unknown GL capability");}
 void glDisable(int cap){if(cap==GL_TEXTURE_2D)textured=false;else if(cap==GL_CULL_FACE)culled=false;else check(false,"unknown GL capability");}
 bool glIsEnabled(int cap){if(cap==GL_TEXTURE_2D)return textured;if(cap==GL_CULL_FACE)return culled;check(false,"unknown GL capability");return false;}
-void glBindTexture(int,int id){texture=id;}
+void glBindTexture(int,int id){check(!recordingBatch||!batchOpen,"no texture change inside batch");texture=id;}
 void glBegin(int){}
-void glColor3f(float,float,float){}
-void auditedBegin(int){}
-void auditedEnd(){}
+void glColor3f(float r,float g,float b){currentColor={r,g,b};}
+void auditedBegin(int mode){if(recordingBatch){check(!batchOpen&&mode==GL_QUADS,"non-nested quad batch");batchOpen=true;++batchBegins;}}
+void auditedEnd(){if(recordingBatch){check(batchOpen,"batch end has matching begin");batchOpen=false;}}
 void glTexCoord2d(double u,double v){tu=u;tv=v;}
 void litWallVertex(sector::V,double,float,float,float){}
-void v(sector::V p,double z){check(textured&&texture==17,"canopy must use stone atlas with texturing enabled");vertices.push_back({p.x,p.y,z,tu,tv});}
+void v(sector::V p,double z){
+ if(recordingBatch){
+  check(batchOpen,"vertex inside quad submission");
+  batchVertices.push_back({p.x,p.y,z,tu,tv,currentColor[0],currentColor[1],currentColor[2],double(texture),double(textured)});
+ }else{
+  check(textured&&texture==17,"canopy must use stone atlas with texturing enabled");vertices.push_back({p.x,p.y,z,tu,tv});
+ }
+}
 void mesh(double minX,double maxX,double minY,double maxY,const sector::Room& r){
  struct {int basalt=17,ceiling=23;} art;
  const double sx=maxX-minX,sy=maxY-minY;
  // MESH
+}
+void springline(double cx,double cy,double ex,double ey,const sector::Room& r,bool referenceDraw){
+ constexpr int segments=32;
+ const auto vault=cathedral::profile(r.ceil,r.floor);
+ const auto elevation=[&](double u,double vv){return vault.elevation(u,vv);};
+ // SPRINGLINE_BATCH
+}
+void thresholdJoints(const sector::Room& r,double spanLength,bool referenceDraw){
+ struct {int cathedralFloorAlt=33;} art;
+ const auto& wall=r.walls[0];
+ const auto span=wall.b-wall.a;
+ const sector::V inward{0,1};
+ const double distances[]={.06,.20,1.12,1.32};
+ const int blockCount=std::clamp(static_cast<int>(std::ceil(spanLength/1.15)),1,12);
+ // THRESHOLD_BATCH
+}
+void batching(){
+ recordingBatch=true;
+ const auto capture=[&](auto draw,bool reference,bool isTextured){
+  batchOpen=false;batchBegins=0;batchVertices.clear();textured=isTextured;texture=0;tu=tv=0;currentColor={};
+  draw(reference);
+  check(!batchOpen&&batchVertices.size()%4==0,"complete balanced quad batches");
+  return std::pair{batchBegins,batchVertices};
+ };
+ for(double floor:{-3.,0.,5.})for(double height:{7.,12.,30.}){
+  sector::Room r;r.floor=floor;r.ceil=floor+height;
+  auto draw=[&](bool ref){springline(3.,7.,6.,11.,r,ref);};
+  auto ref=capture(draw,true,false),opt=capture(draw,false,false);
+  check(ref.first==128&&opt.first==1&&ref.second.size()==512,"springline replaces 128 submissions with one");
+  check(ref.second==opt.second,"springline complete vertex/material stream identical");
+ }
+ for(double span:{.7,2.4,8.,20.})for(bool malformed:{false,true}){
+  sector::Room r;r.walls={{{0,0},{span,0}}};r.floor=1.;r.slopeX=.12;r.slopeY=.02;
+  if(malformed)r.floor=std::numeric_limits<double>::quiet_NaN();
+  auto draw=[&](bool ref){thresholdJoints(r,span,ref);};
+  auto ref=capture(draw,true,true),opt=capture(draw,false,true);
+  check(ref.second==opt.second,"threshold joint vertices, UV, tint and texture exactly preserved");
+  check(opt.first==(ref.first>0?1:0),"threshold batched once or omitted if no valid joints");
+ }
+ recordingBatch=false;
 }
 struct Box {double x0,z0,y0,x1,z1,y1;};
 std::vector<Box> boxes;
@@ -238,6 +289,6 @@ void trim(){
  boxes.clear();molding(15,9,false,401,true,true);check(!boxes.empty(),"full ornament mode preserves distant trim");
 }
 int main(int argc,char** argv){check(argc==2,"case required");std::string c=argv[1];
- if(c=="molding")trim();else if(c=="profile"){profile();latticeProfile();}else if(c=="ownership"){ownership();doorLookup();}else if(c=="mesh")canopy();else if(c=="supports")supports();else check(false,"unknown case");
+ if(c=="molding")trim();else if(c=="profile"){profile();latticeProfile();}else if(c=="ownership"){ownership();doorLookup();}else if(c=="mesh"){canopy();batching();}else if(c=="supports")supports();else check(false,"unknown case");
  std::printf("PASS cathedral behavior: %s\n",argv[1]);
 }

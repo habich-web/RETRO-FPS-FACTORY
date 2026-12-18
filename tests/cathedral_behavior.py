@@ -65,7 +65,11 @@ def run(case):
     tall = section(sector, ' if(!r.outdoor && (r.kind==72 || r.kind==73) && r.ceil-r.floor>=8.0){', '   const sector::V edge=wall.b-wall.a;')
     legacy_start = sector.index(' // v0.73: monumental cathedral pointed arches')
     legacy = section(sector[legacy_start:], ' if(!r.outdoor && (r.kind==72 || r.kind==73) &&', '   sector::V edge=wall.b-wall.a;')
+    springline = section(sector, '   // Instead, follow the springline along all four edges', '   // v2.59.208:')
+    threshold_scope = sector[sector.index('    // v2.99: Recessed cross-joints'):]
+    threshold = section(threshold_scope, '    if(blockCount>1){', '    // v2.299: Restore every mutated state')
     source = (ROOT/'tests/cathedral_fast_dev_probe.cpp').read_text()
+    source = source.replace('// SPRINGLINE_BATCH', springline).replace('// THRESHOLD_BATCH', threshold)
     source = source.replace('// TALL', tall).replace('// LEGACY', legacy)
     source = source.replace('// OWNERS', owners).replace('// MESH', mesh).replace('// MOLDING', molding)
     compiler, environment = compiler_environment()

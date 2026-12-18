@@ -67,3 +67,5 @@ profile at all grid and facet samples; Windows visual sweeps and measured
 same-machine regression reports remain required.
 
 The sector door-render index validates reciprocal edge geometry once per door per frame, rather than rescanning all door records for each wall and threshold. It preserves the first valid owner in original order, every Gothic threshold association, and the live animated door object. The ownership probe compares the index against the former wall scan, including malformed and duplicate records and topology changes. This reduces repeated CPU ownership checks, not geometry or draw submissions; measured FPS benefit is not yet verified.
+
+The full untextured canopy springline now streams 128 original quads as one draw submission (127 fewer per eligible room). Recessed threshold joints likewise use one submission when valid, preserving the original per-quad reference path, vertex order, color, UV, material and geometry. The extracted production-code mesh probe compares the exact streams and counts, including malformed slope data. Native visual evidence and same-device timings remain required.

@@ -4535,6 +4535,9 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
    // fragments at the canopy perimeter. The continuous canopy remains intact.
    // Instead, follow the springline along all four edges with a restrained
    // masonry band that shares the exact vault boundary coordinates.
+   // The entire untextured bearing strip shares material, pass and owner.
+   // Retain the former per-quad submission for untimed A/B visual evidence.
+   if(!referenceDraw)auditedBegin(GL_QUADS);
    for(int side=0;side<4;++side){
     for(int k=0;k<segments;++k){
      const double t0=-1.+2.*k/segments,t1=-1.+2.*(k+1)/segments;
@@ -4548,13 +4551,14 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
      const double za=elevation((a.x-cx)/ex,(a.y-cy)/ey);
      const double zb=elevation((b.x-cx)/ex,(b.y-cy)/ey);
      glColor3f(.43f,.41f,.38f); // stone springline rather than blue-green band
-     auditedBegin(GL_QUADS);
+     if(referenceDraw)auditedBegin(GL_QUADS);
      // Keep the entire bearing band under the canopy surface. The old
      // +.025 top crossed the roof, causing a bright protruding seam.
      v(a,za-.16);v(b,zb-.16);v(b,zb-.025);v(a,za-.025);
-     auditedEnd();
+     if(referenceDraw)auditedEnd();
     }
    }
+   if(!referenceDraw)auditedEnd();
    // v2.59.208: remove the six overlapping 206 transverse strips and four
    // floating crossing bosses. Existing groin diagonals, central keystone,
    // and bay-boundary ribs provide one legible structural system instead.
@@ -5101,6 +5105,7 @@ for(size_t wallIndex=0;wallIndex<r.walls.size();++wallIndex){
      glBindTexture(GL_TEXTURE_2D,art.cathedralFloorAlt);
      glColor3f(.36f,.34f,.31f);
      const double jointHalfWidth=std::min(.018,spanLength/(blockCount*10.));
+     bool jointBatchOpen=false;
      for(int joint=1;joint<blockCount;++joint){
       const double t=static_cast<double>(joint)/blockCount;
       const double dt=jointHalfWidth/spanLength;
@@ -5112,13 +5117,14 @@ for(size_t wallIndex=0;wallIndex<r.walls.size();++wallIndex){
       const double h2=r.floorAt(b1)+.017,h3=r.floorAt(a1)+.017;
       if(!std::isfinite(h0)||!std::isfinite(h1)||
          !std::isfinite(h2)||!std::isfinite(h3))continue;
-      auditedBegin(GL_QUADS);
+      if(referenceDraw||!jointBatchOpen){auditedBegin(GL_QUADS);jointBatchOpen=true;}
       glTexCoord2d(0.,0.);v(a0,h0);
       glTexCoord2d(1.,0.);v(b0,h1);
       glTexCoord2d(1.,1.);v(b1,h2);
       glTexCoord2d(0.,1.);v(a1,h3);
-      auditedEnd();
+      if(referenceDraw){auditedEnd();jointBatchOpen=false;}
      }
+     if(jointBatchOpen)auditedEnd();
     }
     // v2.299: Restore every mutated state on the same guarded draw path.
     glColor4fv(previousColor);
