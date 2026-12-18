@@ -31,6 +31,11 @@
 #include <filesystem>
 #include <random>
 namespace {
+// Verbose geometry audits are opt-in, never part of ordinary gameplay.
+bool verbosePortalAudit(){
+ static const bool enabled=[](){const char* v=std::getenv("RETRO_FPS_PORTAL_AUDIT");return v&&std::strcmp(v,"1")==0;}();
+ return enabled;
+}
 // CPU submission counters: a submission is one immediate-mode begin/end batch.
 // Architectural primitives are complete submitted quads/triangles in room scopes,
 // including floors, ceilings, walls and decoration, before GPU clipping/culling.
@@ -5218,6 +5223,7 @@ for(size_t wallIndex=0;wallIndex<r.walls.size();++wallIndex){
   }
  }
  // v2.356: audit actual large wall envelopes before changing geometry.
+ if(verbosePortalAudit()){
  const double auditEdgeLength=std::sqrt(sector::len2(wall.b-wall.a));
  if(std::isfinite(auditEdgeLength)&&auditEdgeLength>12.0 &&
     std::isfinite(r.floor)&&std::isfinite(r.ceil)&&r.ceil-r.floor>10.0){
@@ -5227,6 +5233,7 @@ for(size_t wallIndex=0;wallIndex<r.walls.size();++wallIndex){
    "sill=%.3f lintel=%.3f\n",
    i,wallIndex,resolvedWallNeighbor,hasValidPortalNeighbor?1:0,
    auditEdgeLength,r.floor,r.ceil,wall.sill,wall.lintel);
+ }
  }
  WallAuditScope auditScope(static_cast<int>(i),static_cast<int>(wallIndex),wall.neighbor,"sector_wall_or_portal");
  // A door's animated panel is the actual surface, not a solid wall behind it.
@@ -5442,7 +5449,7 @@ if(hasValidPortalNeighbor){
  // those that never enter the seam builder. Previous diagnostics only
  // described accepted owners and could not explain zero transitions.
  // The bounds are reported in world units to correlate with screenshots.
- if(sectorVaultSeamsVisible && sectorSolidWallsVisible &&
+ if(verbosePortalAudit() && sectorVaultSeamsVisible && sectorSolidWallsVisible &&
     sectorArchitectureDiagnostic!=2){
   const double portalSharedCeiling=std::min(r.ceil,other.ceil);
   const double roof0=thisVault?vaultBoundaryElevation(r,wall.a):r.ceil;
@@ -5533,7 +5540,7 @@ if(hasValidPortalNeighbor){
      sector::len2(wall.b-wall.a)>1e-8){
    wallQuad(wall.a,wall.b,masonryBottom,masonryBottom,
             upperCeiling,upperCeiling,wall.material,art);
-   std::fprintf(stderr,
+   if(verbosePortalAudit()) std::fprintf(stderr,
     "PORTAL_FLAT_CEILING_INFILL: room=%zu neighbor=%d bottom=%.3f top=%.3f height=%.3f\n",
     i,resolvedWallNeighbor,masonryBottom,upperCeiling,infillHeight);
   }
@@ -5551,7 +5558,7 @@ if(hasValidPortalNeighbor){
   // ceiling unchanged. Vault/vault seams retain their previous upper bound.
   const double sharedCeiling=std::min(r.ceil,other.ceil);
   const double high=mixedRoofOwnership ? std::max(r.ceil,other.ceil) : sharedCeiling;
-  std::fprintf(stderr,
+  if(verbosePortalAudit()) std::fprintf(stderr,
    "PORTAL_SPANDREL_OWNER: room=%zu neighbor=%d mixed=%d vaulted_owner=%d "
    "room_ceil=%.3f neighbor_ceil=%.3f shared_ceil=%.3f top=%.3f "
    "portal_lintel=%.3f reciprocal_lintel=%.3f\n",
@@ -5921,7 +5928,7 @@ if(hasValidPortalNeighbor){
     spandrelFullySubmergedIntervals,spandrelBelowOpeningRejected,
     spandrelInvalidRejected,seamLength);
   }
-  std::fprintf(stderr,
+  if(verbosePortalAudit()) std::fprintf(stderr,
    "PORTAL_SPANDREL_RESULT: room=%zu neighbor=%d mixed=%d faces=%u "
    "clipped=%u bottom=%.3f top=%.3f material=%d opening_top=%.3f "
    "protected_opening_top=%.3f shared_ceiling=%.3f "
@@ -6103,7 +6110,7 @@ if(hasValidPortalNeighbor &&
 // walkable aperture, ceiling step, and sampled vault springlines before
 // any backing, portal header or architectural frame is submitted.
 // This is observational: it cannot alter portal collision or appearance.
-if(hasValidPortalNeighbor && int(i)<resolvedWallNeighbor){
+if(verbosePortalAudit() && hasValidPortalNeighbor && int(i)<resolvedWallNeighbor){
  const auto& portalOther=w.rooms[resolvedWallNeighbor];
  const sector::V portalMid=(wall.a+wall.b)*.5;
  const double portalFloor=std::max({r.floorAt(portalMid),
