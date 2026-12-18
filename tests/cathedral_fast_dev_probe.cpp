@@ -1,4 +1,5 @@
 #include "cathedral_geometry.hpp"
+#include "cathedral_lighting.hpp"
 #include "sector_world.hpp"
 #include "architectural_visibility.hpp"
 #include <cstdio>
@@ -36,6 +37,49 @@ void v(sector::V p,double z){
  }else{
   check(textured&&texture==17,"canopy must use stone atlas with texturing enabled");vertices.push_back({p.x,p.y,z,tu,tv});
  }
+}
+// WALL_LIGHTING
+void wallGrid(sector::V a,sector::V b,double lowA,double lowB,double hiA,double hiB,
+              const std::vector<double>& wallCuts,const std::vector<double>& heightCuts,
+              bool basalt,bool flatWallProbe,bool referenceDraw){
+ const float r=.92f,g=.74f,bl=.55f;
+ const double u=std::sqrt(sector::len2(b-a))*.32;
+ const auto masonryU=[&](sector::V p,double local){return basalt?p.x*.32:local;};
+ const auto bayPosition=[](sector::V p){return p.x/4.-std::floor(p.x/4.);};
+ // WALL_GRID
+}
+void wallLightingGrid(){
+ recordingBatch=true;
+ for(bool basalt:{false,true})for(bool flat:{false,true})for(bool lights:{false,true}){
+  roomLights.clear();if(lights)roomLights.push_back({{2.,3.},4.,.20f,.34f,.48f});
+  for(bool reversed:{false,true}){
+   const sector::V a=reversed?sector::V{14.,7.}:sector::V{-3.,1.};
+   const sector::V b=reversed?sector::V{-3.,1.}:sector::V{14.,7.};
+   const std::vector<double> xs{0.,.17,.23,.23,.5,.75,1.};
+   const std::vector<double> ys{0.,.05,.24,.275,.32,.69,.76,.9,1.};
+   auto capture=[&](bool ref){
+    batchOpen=false;batchBegins=0;batchVertices.clear();
+    wallGrid(a,b,-2.,1.,7.,14.,xs,ys,basalt,flat,ref);
+    check(!batchOpen&&batchBegins==1&&!batchVertices.empty(),"wall stream complete");
+    return batchVertices;
+   };
+   check(capture(true)==capture(false),"exact wall positions UVs and lighting under cache");
+  }
+ }
+ // Dense grid: 48 x 30 cells, same four vertices/cell, 49 x 31 unique
+ // shades rather than 5760 evaluations. Test rolling columns + row fallback.
+ WallLightingGridCache cache;
+ size_t count=0;
+ for(size_t i=0;i<48;++i)for(size_t j=0;j<30;++j){
+  for(const auto rc:{std::pair{i,j},std::pair{i+1,j},std::pair{i+1,j+1},std::pair{i,j+1}}){
+   auto value=cache.sample(rc.first,rc.second,false,[&](){++count;return std::array<float,3>{float(rc.first),float(rc.second),.25f};});
+   check(value[0]==float(rc.first)&&value[1]==float(rc.second),"column stamp and row identity");
+  }
+ }
+ check(count==49*31,"one lighting evaluation per shared grid point");
+ auto fallback=cache.sample(0,40,false,[](){return std::array<float,3>{1.,2.,3.};});
+ check(fallback[2]==3.f,"larger future row count safely falls back");
+ recordingBatch=false;
 }
 void mesh(double minX,double maxX,double minY,double maxY,const sector::Room& r){
  struct {int basalt=17,ceiling=23;} art;
@@ -289,6 +333,6 @@ void trim(){
  boxes.clear();molding(15,9,false,401,true,true);check(!boxes.empty(),"full ornament mode preserves distant trim");
 }
 int main(int argc,char** argv){check(argc==2,"case required");std::string c=argv[1];
- if(c=="molding")trim();else if(c=="profile"){profile();latticeProfile();}else if(c=="ownership"){ownership();doorLookup();}else if(c=="mesh"){canopy();batching();}else if(c=="supports")supports();else check(false,"unknown case");
+ if(c=="molding")trim();else if(c=="profile"){profile();latticeProfile();}else if(c=="ownership"){ownership();doorLookup();}else if(c=="mesh"){canopy();batching();wallLightingGrid();}else if(c=="supports")supports();else check(false,"unknown case");
  std::printf("PASS cathedral behavior: %s\n",argv[1]);
 }

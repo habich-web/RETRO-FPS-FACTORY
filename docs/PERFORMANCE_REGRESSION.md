@@ -69,3 +69,15 @@ same-machine regression reports remain required.
 The sector door-render index validates reciprocal edge geometry once per door per frame, rather than rescanning all door records for each wall and threshold. It preserves the first valid owner in original order, every Gothic threshold association, and the live animated door object. The ownership probe compares the index against the former wall scan, including malformed and duplicate records and topology changes. This reduces repeated CPU ownership checks, not geometry or draw submissions; measured FPS benefit is not yet verified.
 
 The full untextured canopy springline now streams 128 original quads as one draw submission (127 fewer per eligible room). Recessed threshold joints likewise use one submission when valid, preserving the original per-quad reference path, vertex order, color, UV, material and geometry. The extracted production-code mesh probe compares the exact streams and counts, including malformed slope data. Native visual evidence and same-device timings remain required.
+
+### Sector wall-grid lighting (issue #100)
+
+The opaque tessellated wall now computes the existing lighting/relief color once per
+shared grid vertex, retaining two stamped columns only within a single wall draw.
+The uncached reference mode uses the identical color formula, vertex order, texture
+coordinates and primitive count. For a full 48 x 30 cell wall this represents
+1,519 instead of 5,760 shade evaluations (73.6% fewer evaluations, not measured FPS).
+The production-code probe compares complete vertex/UV/color streams for lit/unlit,
+basalt/industrial, normal/flat and reversed sloped walls, validates cache stamps and
+future oversized row fallback. Native Windows and same-machine FPS measurement are
+separate required checks.

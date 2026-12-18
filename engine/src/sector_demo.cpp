@@ -856,7 +856,7 @@ static void setRoomLights(const sector::Room& r, uint32_t seed) {
    cool?.20f:.74f,cool?.34f:.35f,cool?.48f:.19f});
  }
 }
-void litWallVertex(sector::V point,double z,float baseR,float baseG,float baseB,bool neutralStone,bool flatWallProbeActive,double wallBottom,double wallTop,double bayU) {
+std::array<float,3> wallLightColor(sector::V point,double z,float baseR,float baseG,float baseB,bool neutralStone,bool flatWallProbeActive,double wallBottom,double wallTop,double bayU) {
  // v2.15: warm/cool bounce and height-based ambient fill, bounded to avoid washout.
  // v2.167: architectural wall light must be measured in local bay space.
  // World-Z ambient made elevated cathedral corridors artificially brighter
@@ -924,8 +924,29 @@ void litWallVertex(sector::V point,double z,float baseR,float baseG,float baseB,
  // Keep colored pools but bound the green channel against the stone's red
  // channel; industrial walls and all non-wall architectural lights are unchanged.
  if(neutralStone)green=std::min(green,red*1.04f+.015f);
- glColor3f(std::min(1.f,red),std::min(1.f,green),std::min(1.f,blue));
+ return {std::min(1.f,red),std::min(1.f,green),std::min(1.f,blue)};
 }
+void litWallVertex(sector::V point,double z,float baseR,float baseG,float baseB,bool neutralStone,bool flatWallProbeActive,double wallBottom,double wallTop,double bayU){
+ const auto color=wallLightColor(point,z,baseR,baseG,baseB,neutralStone,flatWallProbeActive,wallBottom,wallTop,bayU);
+ glColor3f(color[0],color[1],color[2]);
+}
+// Every wall cell shares corner lighting with its neighbours. Keep only the
+// two live columns, scoped to this wall/draw so a new room, seed, probe or
+// light change can never reuse stale samples. A stamp rejects previous columns.
+class WallLightingGridCache {
+ struct Sample {size_t column=static_cast<size_t>(-1);std::array<float,3> color{};};
+ // Current height cuts: at most 13 regular + 18 relief samples. The fallback
+ // preserves correctness if a future tessellator uses more than 32 rows.
+ std::array<std::array<Sample,32>,2> columns_{};
+public:
+ template<class Shade>
+ std::array<float,3> sample(size_t column,size_t row,bool reference,Shade&& shade){
+  if(reference||row>=columns_[0].size())return shade();
+  auto& value=columns_[column%2][row];
+  if(value.column!=column){value.color=shade();value.column=column;}
+  return value.color;
+ }
+};
 // v2.59.97: record WHO emitted each complete wall surface, not just raw
 // decoration vertices. This captures opaque backing, portal spandrels and
 // frames, including geometry that previously escaped architecture tracing.
@@ -1260,6 +1281,14 @@ void wallQuad(sector::V a,sector::V b,double lowA,double lowB,double hiA,double 
  // Previously every column restarted glBegin/glEnd, multiplying driver
  // calls by up to 32 for each of thousands of cathedral wall surfaces.
  // Geometry, ordering, UVs, lighting and portal apertures are unchanged.
+ WallLightingGridCache lighting;
+ const auto emitWallVertex=[&](size_t column,size_t row,sector::V p,double z,double bottom,double top,double x){
+  const auto color=lighting.sample(column,row,referenceDraw,[&](){
+   return wallLightColor(p,z,flatWallProbe?.68f:r,flatWallProbe?.68f:g,flatWallProbe?.68f:bl,
+                         basalt,flatWallProbe,bottom,top,bayPosition(p));
+  });
+  glColor3f(color[0],color[1],color[2]);glTexCoord2d(masonryU(p,u*x),z*.28);v(p,z);
+ };
  auditedBegin(GL_QUADS);
  for(size_t ix=0;ix+1<wallCuts.size();++ix){
   const double x0=wallCuts[ix],x1=wallCuts[ix+1];
@@ -1277,10 +1306,10 @@ void wallQuad(sector::V a,sector::V b,double lowA,double lowB,double hiA,double 
    if(std::min((top0-bottom0)*(y1-y0),(top1-bottom1)*(y1-y0))<=1e-6)continue;
    const double z00=bottom0+(top0-bottom0)*y0,z01=bottom0+(top0-bottom0)*y1;
    const double z10=bottom1+(top1-bottom1)*y0,z11=bottom1+(top1-bottom1)*y1;
-   litWallVertex(p0,z00,flatWallProbe?.68f:r,flatWallProbe?.68f:g,flatWallProbe?.68f:bl,basalt,flatWallProbe,bottom0,top0,bayPosition(p0));glTexCoord2d(masonryU(p0,u*x0),z00*.28);v(p0,z00);
-   litWallVertex(p1,z10,flatWallProbe?.68f:r,flatWallProbe?.68f:g,flatWallProbe?.68f:bl,basalt,flatWallProbe,bottom1,top1,bayPosition(p1));glTexCoord2d(masonryU(p1,u*x1),z10*.28);v(p1,z10);
-   litWallVertex(p1,z11,flatWallProbe?.68f:r,flatWallProbe?.68f:g,flatWallProbe?.68f:bl,basalt,flatWallProbe,bottom1,top1,bayPosition(p1));glTexCoord2d(masonryU(p1,u*x1),z11*.28);v(p1,z11);
-   litWallVertex(p0,z01,flatWallProbe?.68f:r,flatWallProbe?.68f:g,flatWallProbe?.68f:bl,basalt,flatWallProbe,bottom0,top0,bayPosition(p0));glTexCoord2d(masonryU(p0,u*x0),z01*.28);v(p0,z01);
+   emitWallVertex(ix,iy,p0,z00,bottom0,top0,x0);
+   emitWallVertex(ix+1,iy,p1,z10,bottom1,top1,x1);
+   emitWallVertex(ix+1,iy+1,p1,z11,bottom1,top1,x1);
+   emitWallVertex(ix,iy+1,p0,z01,bottom0,top0,x0);
   }
  }
  auditedEnd();

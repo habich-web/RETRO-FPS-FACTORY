@@ -68,13 +68,16 @@ def run(case):
     springline = section(sector, '   // Instead, follow the springline along all four edges', '   // v2.59.208:')
     threshold_scope = sector[sector.index('    // v2.99: Recessed cross-joints'):]
     threshold = section(threshold_scope, '    if(blockCount>1){', '    // v2.299: Restore every mutated state')
+    wall_lighting = section(sector, 'struct RoomLight {', '// v2.59.97: record WHO')
+    wall_grid = section(sector, ' WallLightingGridCache lighting;', ' probeWallColor=oldProbeWall;')
     source = (ROOT/'tests/cathedral_fast_dev_probe.cpp').read_text()
+    source = source.replace('// WALL_LIGHTING', wall_lighting).replace('// WALL_GRID', wall_grid)
     source = source.replace('// SPRINGLINE_BATCH', springline).replace('// THRESHOLD_BATCH', threshold)
     source = source.replace('// TALL', tall).replace('// LEGACY', legacy)
     source = source.replace('// OWNERS', owners).replace('// MESH', mesh).replace('// MOLDING', molding)
     compiler, environment = compiler_environment()
     digest = hashlib.sha256((source + repr(compiler)).encode())
-    for name in ('engine/src/cathedral_geometry.hpp', 'engine/include/sector_world.hpp', 'engine/include/architectural_visibility.hpp'):
+    for name in ('engine/src/cathedral_geometry.hpp', 'engine/src/cathedral_lighting.hpp', 'engine/include/sector_world.hpp', 'engine/include/architectural_visibility.hpp'):
         digest.update((ROOT/name).read_bytes())
     cache = Path(tempfile.gettempdir())/'rff-cathedral-fast-dev'/digest.hexdigest()
     cache.mkdir(parents=True, exist_ok=True)
