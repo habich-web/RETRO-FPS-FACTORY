@@ -6,21 +6,23 @@ on:
 permissions:
   contents: read
   issues: read
+  pull-requests: read
 concurrency:
   group: autonomous-task-readiness
   cancel-in-progress: true
 jobs:
   inspect:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
-      - name: Inspect development issue without modifying repository
+      - name: Inspect bounded agent-ready issue queue without modifying code
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         shell: bash
         run: |
           set -euo pipefail
-          echo "Checking development queue; no AI coding runner is connected."
-          gh api "repos/${GH_REPO}/issues/1" --jq '"Issue #1: " + .title + " [" + .state + "]"'
-          echo "PASS: GitHub API accessible. No agent started, no code modified."
+          echo '## FPS Factory agent task readiness' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Read-only discovery; no AI coding runner is connected, and no code is generated.' >> "$GITHUB_STEP_SUMMARY"
+          gh api "repos/${GH_REPO}/issues?state=open&labels=agent-ready&per_page=100" --jq '.[] | select(.pull_request == null) | select(([.labels[].name] | index("blocked") or index("needs-human") or index("do-not-merge")) | not) | "- [#\(.number)](\(.html_url)) \(.title)"' >> "$GITHUB_STEP_SUMMARY"
+          echo 'PASS: task discovery completed. Agent execution remains disabled until scoped credentials, resource limits, and review are configured.' >> "$GITHUB_STEP_SUMMARY"
