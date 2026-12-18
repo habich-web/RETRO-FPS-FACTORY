@@ -23,12 +23,20 @@ def main():
     before, after = [json.loads((output/name/"summary.json").read_text())
                      for name in ("legacy", "indexed")]
     report = {"views": [], "timings": [], "pass": True}
+    if [g["pitch"] for g in before] != [0, 32] or [g["pitch"] for g in after] != [0, 32]:
+        raise ValueError("Incomplete A/B camera coverage")
     for old, new in zip(before, after):
         pitch = old["pitch"]
         if pitch != new["pitch"]:
             raise ValueError("Mismatched pitch")
-        report["timings"].append({"pitch": pitch, "legacy_ms": old["median_frame_ms"],
-                                  "indexed_ms": new["median_frame_ms"]})
+        legacy, indexed = old["median_frame_ms"], new["median_frame_ms"]
+        import math
+        if not all(isinstance(v, (int, float)) and math.isfinite(v) and v > 0 for v in (legacy, indexed)):
+            raise ValueError("Invalid A/B frame timings")
+        report["timings"].append({"pitch": pitch, "legacy_ms": legacy,
+                                  "indexed_ms": indexed, "legacy_fps_equivalent": 1000/legacy,
+                                  "indexed_fps_equivalent": 1000/indexed,
+                                  "frame_time_reduction_percent": 100*(legacy-indexed)/legacy})
         for i in range(0, 32, 8):
             name = f"pitch{pitch}.csv-{i}-normal.bmp"
             a, b = [output/mode/name for mode in ("legacy", "indexed")]
