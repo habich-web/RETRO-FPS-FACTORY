@@ -497,6 +497,7 @@ void drawWideRoomTransition(const World& w,int x,int y){
  // arch profiles stopped at the threshold plane and looked disconnected
  // from the ceiling when seen obliquely. The ribs extend into both rooms,
  // but remain in the upper 10% of the one-unit-tall sector.
+ glBegin(GL_QUADS);
  for(int face=0;face<2;++face){
   const double d=face==0?depth0-.24:depth1+.24;
   for(int side=0;side<2;++side){
@@ -510,10 +511,11 @@ void drawWideRoomTransition(const World& w,int x,int y){
     const double z0=.865+.072*t0,z1=.865+.072*t1;
     const float tone=course==1?.60f:.69f;
     masonryColor(tone,tone*.95f,tone*.87f);
-    portalVoussoir(u0,u1,z0,z1,d-.055,d+.055,.024,alongX);
+    portalVoussoir(u0,u1,z0,z1,d-.055,d+.055,.024,alongX,true);
    }
   }
  }
+ glEnd();
  // The central ceiling spine runs through the threshold and projects
  // beyond its faces, providing a continuous visual load path to the vault.
  masonryColor(.66f,.64f,.60f);
@@ -574,12 +576,13 @@ void drawWideRoomTransition(const World& w,int x,int y){
  // v2.440: diagonal ribs follow the pointed opening rather than
  // spanning it with an opaque horizontal stripe. They are thin
  // face-mounted relief and leave the central walkable span clear.
+ glBegin(GL_QUADS);
  for(int face=0;face<2;++face){
   const double d=face==0?depth0-.028:depth1+.028;
   for(int side=0;side<2;++side){
    const double edge=side?end:start;
    masonryColor(.74f,.69f,.61f);
-   portalVoussoir(edge,middle,.80,.925,d-.016,d+.016,.012,alongX);
+   portalVoussoir(edge,middle,.80,.925,d-.016,d+.016,.012,alongX,true);
   }
  }
  // Three large voussoir-like relief blocks on each side, not dozens of
@@ -591,9 +594,10 @@ void drawWideRoomTransition(const World& w,int x,int y){
    const double u0=edge+(middle-edge)*t0,u1=edge+(middle-edge)*t1;
    const double z0=.80+.125*t0,z1=.80+.125*t1;
    masonryColor(i%2?.60f:.68f,i%2?.58f:.65f,i%2?.56f:.61f);
-   portalVoussoir(u0,u1,z0,z1,depth0-.015,depth1+.015,.012,alongX);
+   portalVoussoir(u0,u1,z0,z1,depth0-.015,depth1+.015,.012,alongX,true);
   }
  }
+ glEnd();
  // One GL_QUADS batch for all opaque textured cuboids in this portal.
  // OpenGL's depth buffer resolves their intersections with the arch prisms.
  if(!masonry.empty()){
