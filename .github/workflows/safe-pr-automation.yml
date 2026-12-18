@@ -4,7 +4,7 @@ on:
     - cron: '*/15 * * * *'
   workflow_dispatch:
   workflow_run:
-    workflows: ["Windows build", "Platform prototype checks"]
+    workflows: ["Windows build and tests"]
     types: [completed]
 permissions:
   contents: write
