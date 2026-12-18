@@ -309,7 +309,7 @@ void architecturalTexturedBox(double x0,double y0,double z0,double x1,double y1,
 // against its own lintel. This solid has two faces and four sealed edges.
 void gothicPortalAshlar(double u0,double h0,double u1,double h1,
                         double depth0,double depth1,double halfBand,
-                        bool alongX){
+                        bool alongX,bool batchOpen=false){
  const double du=u1-u0,dh=h1-h0;
  const double length=std::sqrt(du*du+dh*dh);
  if(length<1e-8)return;
@@ -318,7 +318,7 @@ void gothicPortalAshlar(double u0,double h0,double u1,double h1,
   glTexCoord2d(u,h);
   if(alongX)vertex(u,h,d);else vertex(d,h,u);
  };
- glBegin(GL_QUADS);
+ if(!batchOpen)glBegin(GL_QUADS);
  for(int face=0;face<2;++face){
   const double d=face?depth1:depth0;
   emit(u0+nu,h0+nh,d);emit(u1+nu,h1+nh,d);
@@ -331,7 +331,7 @@ void gothicPortalAshlar(double u0,double h0,double u1,double h1,
   emit(a[i][0],a[i][1],depth0);emit(a[j][0],a[j][1],depth0);
   emit(a[j][0],a[j][1],depth1);emit(a[i][0],a[i][1],depth1);
  }
- glEnd();
+ if(!batchOpen)glEnd();
 }
 // v2.430: a solid triangular spandrel, tied to the *shared portal lintel*.
 // The lower diagonal is the visible pointed Gothic aperture boundary.
@@ -849,6 +849,7 @@ void drawDoorPortal(const World& w,int x,int y){
    // v2.429: closed extruded Gothic mouldings on both faces of the
    // *actual* collision lintel. The depth stays outside the aperture and
    // the stone thickness is perpendicular to the slope, not axis-aligned.
+   glBegin(GL_QUADS);
    for(int course=0;course<2;++course){
     const double courseOffset=course*.019;
     const double band=course==0?.014:.009;
@@ -858,9 +859,10 @@ void drawDoorPortal(const World& w,int x,int y){
      const double foot=mid+side*(half-courseOffset);
      const double depth0=faceDepth+(face<0?-.008:.001);
      const double depth1=faceDepth+(face<0?-.001:.008);
-     gothicPortalAshlar(foot,spring,mid,crown,depth0,depth1,band,alongX);
+     gothicPortalAshlar(foot,spring,mid,crown,depth0,depth1,band,alongX,true);
     }
    }
+   glEnd();
    // A restrained central keystone aligns with the actual lintel crown.
    glColor3f(.83f*warmStone,.77f*warmStone,.68f*warmStone);
    if(alongX)architecturalTexturedBox(mid-.025,crown-.015,faceDepth-.005,
