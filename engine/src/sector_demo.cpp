@@ -838,8 +838,12 @@ static void setRoomLights(const sector::Room& r, uint32_t seed) {
  // Using room center and the same bounds-based half-span prevents visible
  // glowing fixtures from illuminating unrelated parts of the chamber.
  double minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9;
- for(const auto& wall:r.walls){minX=std::min(minX,wall.a.x);maxX=std::max(maxX,wall.a.x);
-  minY=std::min(minY,wall.a.y);maxY=std::max(maxY,wall.a.y);}
+ for(const auto& wall:r.walls){
+  if(!std::isfinite(wall.a.x)||!std::isfinite(wall.a.y)||!std::isfinite(wall.b.x)||!std::isfinite(wall.b.y))return;
+  minX=std::min(minX,std::min(wall.a.x,wall.b.x));maxX=std::max(maxX,std::max(wall.a.x,wall.b.x));
+  minY=std::min(minY,std::min(wall.a.y,wall.b.y));maxY=std::max(maxY,std::max(wall.a.y,wall.b.y));
+ }
+ if(!(maxX>minX && maxY>minY) || !std::isfinite(height))return;
  const double cx=(minX+maxX)*.5,cy=(minY+maxY)*.5;
  const double ex=(maxX-minX)*.485;
  const auto vault=cathedral::profile(r.ceil,r.floor);
