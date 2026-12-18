@@ -59,6 +59,8 @@ struct ArchitecturalQueryCache {
  // v2.468: lazy per-frame collision geometry cache; empty vectors are cached too.
  std::vector<std::vector<ArchitectureBox>> solidGeometry;
  std::vector<std::uint32_t> solidGeometryReady;
+ std::vector<std::string> solidGeometryRows;
+ std::uint32_t solidGeometryEpoch=0;
  std::vector<int> wallZones;
  // v2.473: shared integer-grid ceiling samples for flat and owned roofs.
  // The same vertex is sampled repeatedly by adjacent tiles and roof passes.
@@ -70,6 +72,13 @@ struct ArchitecturalQueryCache {
   // This dependency must expire too, even if the frame stamp wraps around.
   invalidateIndoorFootprintMask();
   const bool dimensionsChanged=(width!=w.width()||height!=w.height());
+  if(solidGeometryEpoch==0||dimensionsChanged||solidGeometryRows!=w.rows){
+   solidGeometryRows=w.rows;
+   if(++solidGeometryEpoch==0){
+    std::fill(solidGeometryReady.begin(),solidGeometryReady.end(),0u);
+    solidGeometryEpoch=1;
+   }
+  }
   world=&w;width=w.width();height=w.height();active=true;paletteReady=false;
   // Changing map dimensions must invalidate old slots even when epochs match.
   if(dimensionsChanged){
@@ -139,7 +148,7 @@ struct ArchitecturalFrameScope {
  ArchitecturalFrameScope(const ArchitecturalFrameScope&)=delete;
  ArchitecturalFrameScope& operator=(const ArchitecturalFrameScope&)=delete;
 };
-// Geometry is generated at most once per tile during a frame. Returning a
+// Geometry is generated at most once per tile until map rows change. Returning a
 // const reference avoids copying vectors in the portal and ceiling passes.
 const std::vector<ArchitectureBox>& cachedArchitectureSolids(const World& w,int x,int y){
  const int idx=architecturalQueryCache.index(w,x,y);
@@ -151,9 +160,9 @@ const std::vector<ArchitectureBox>& cachedArchitectureSolids(const World& w,int 
   return fallback;
  }
  const size_t i=size_t(idx);
- if(architecturalQueryCache.solidGeometryReady[i]!=architecturalQueryCache.frameEpoch){
+ if(architecturalQueryCache.solidGeometryReady[i]!=architecturalQueryCache.solidGeometryEpoch){
   architecturalQueryCache.solidGeometry[i]=architectureSolids(w,x,y);
-  architecturalQueryCache.solidGeometryReady[i]=architecturalQueryCache.frameEpoch;
+  architecturalQueryCache.solidGeometryReady[i]=architecturalQueryCache.solidGeometryEpoch;
  }
  return architecturalQueryCache.solidGeometry[i];
 }
@@ -309,7 +318,7 @@ void architecturalTexturedBox(double x0,double y0,double z0,double x1,double y1,
 // against its own lintel. This solid has two faces and four sealed edges.
 void gothicPortalAshlar(double u0,double h0,double u1,double h1,
                         double depth0,double depth1,double halfBand,
-                        bool alongX){
+                        bool alongX,bool batchOpen=false){
  const double du=u1-u0,dh=h1-h0;
  const double length=std::sqrt(du*du+dh*dh);
  if(length<1e-8)return;
@@ -318,7 +327,7 @@ void gothicPortalAshlar(double u0,double h0,double u1,double h1,
   glTexCoord2d(u,h);
   if(alongX)vertex(u,h,d);else vertex(d,h,u);
  };
- glBegin(GL_QUADS);
+ if(!batchOpen)glBegin(GL_QUADS);
  for(int face=0;face<2;++face){
   const double d=face?depth1:depth0;
   emit(u0+nu,h0+nh,d);emit(u1+nu,h1+nh,d);
@@ -331,7 +340,7 @@ void gothicPortalAshlar(double u0,double h0,double u1,double h1,
   emit(a[i][0],a[i][1],depth0);emit(a[j][0],a[j][1],depth0);
   emit(a[j][0],a[j][1],depth1);emit(a[i][0],a[i][1],depth1);
  }
- glEnd();
+ if(!batchOpen)glEnd();
 }
 // v2.430: a solid triangular spandrel, tied to the *shared portal lintel*.
 // The lower diagonal is the visible pointed Gothic aperture boundary.
@@ -613,10 +622,10 @@ void drawWideRoomTransition(const World& w,int x,int y){
  if(!textureWasEnabled)glDisable(GL_TEXTURE_2D);
 }
 void drawDoorPortal(const World& w,int x,int y){
- const GLboolean textureWasEnabled=glIsEnabled(GL_TEXTURE_2D);
- GLint previousTexture=0;glGetIntegerv(GL_TEXTURE_BINDING_2D,&previousTexture);
  const auto& solids=cachedArchitectureSolids(w,x,y);
  if(solids.empty())return;
+ const GLboolean textureWasEnabled=glIsEnabled(GL_TEXTURE_2D);
+ GLint previousTexture=0;glGetIntegerv(GL_TEXTURE_BINDING_2D,&previousTexture);
  glEnable(GL_TEXTURE_2D);glBindTexture(GL_TEXTURE_2D,architecturalTextures[0]);
  glColor3f(.68f,.68f,.62f);
  // v2.451: the original loop submitted six quads per solid using one
@@ -853,6 +862,7 @@ void drawDoorPortal(const World& w,int x,int y){
    // v2.429: closed extruded Gothic mouldings on both faces of the
    // *actual* collision lintel. The depth stays outside the aperture and
    // the stone thickness is perpendicular to the slope, not axis-aligned.
+   glBegin(GL_QUADS);
    for(int course=0;course<2;++course){
     const double courseOffset=course*.019;
     const double band=course==0?.014:.009;
@@ -862,9 +872,10 @@ void drawDoorPortal(const World& w,int x,int y){
      const double foot=mid+side*(half-courseOffset);
      const double depth0=faceDepth+(face<0?-.008:.001);
      const double depth1=faceDepth+(face<0?-.001:.008);
-     gothicPortalAshlar(foot,spring,mid,crown,depth0,depth1,band,alongX);
+     gothicPortalAshlar(foot,spring,mid,crown,depth0,depth1,band,alongX,true);
     }
    }
+   glEnd();
    // A restrained central keystone aligns with the actual lintel crown.
    glColor3f(.83f*warmStone,.77f*warmStone,.68f*warmStone);
    if(alongX)architecturalTexturedBox(mid-.025,crown-.015,faceDepth-.005,
