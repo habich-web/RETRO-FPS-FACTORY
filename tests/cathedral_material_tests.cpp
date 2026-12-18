@@ -1,9 +1,15 @@
 #include "cathedral_materials.hpp"
+#include "cathedral_lighting.hpp"
 #include <limits>
 #include <cstdlib>
 
 static void check(bool value){if(!value)std::abort();}
 int main(){
+ check(cathedral::lightFalloff(0,0,0)>cathedral::lightFalloff(6,0,0));
+ check(cathedral::lightFalloff(12,0,0)==0.f);
+ check(cathedral::lightFalloff(100,0,0)==0.f);
+ check(cathedral::lightFalloff(std::numeric_limits<double>::quiet_NaN(),0,0)==0.f);
+ check(cathedral::lightFalloff(3,4,0)==cathedral::lightFalloff(-3,-4,0));
  sector::World world;
  world.rooms.resize(3);
  world.rooms[0].kind=72;
