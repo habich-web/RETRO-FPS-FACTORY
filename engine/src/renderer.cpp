@@ -4055,25 +4055,15 @@ void renderScene(const World& w,const Player& p,const Combat& combat,int width,i
  const int roofWidth=w.width(),roofHeight=w.height();
  // v2.469: Roof ownership is determined by the map, not by the camera.
  // Retain it between frames instead of rescanning every 9/7/5 roof footprint.
- // Hash ALL rows each frame so procedural regeneration or runtime tile edits
- // invalidate the cache even if the World object is reused at the same address.
- // The hash scan is linear, unlike the repeated multi-size roof eligibility
- // scans and overlap checks. Diagnostic modes use the same ownership map.
+ // Compare exact row contents to detect runtime edits and regeneration.
+ // String equality can use optimized bulk comparison rather than serial hashing.
+ // Diagnostic modes use the same ownership map.
  static const World* cachedRoofWorld=nullptr;
  static int cachedRoofWidth=-1,cachedRoofHeight=-1;
- static std::uint64_t cachedRoofFingerprint=0;
+ static decltype(w.rows) cachedRoofRows;
  static std::vector<unsigned char> cachedRoofOwnership;
- std::uint64_t roofFingerprint=14695981039346656037ull;
- for(const auto& row:w.rows){
-  for(const unsigned char ch:row){
-   roofFingerprint^=ch;
-   roofFingerprint*=1099511628211ull;
-  }
-  roofFingerprint^=255u;
-  roofFingerprint*=1099511628211ull;
- }
  const bool roofCacheHit=cachedRoofWorld==&w && cachedRoofWidth==roofWidth &&
-   cachedRoofHeight==roofHeight && cachedRoofFingerprint==roofFingerprint &&
+   cachedRoofHeight==roofHeight && cachedRoofRows==w.rows &&
    cachedRoofOwnership.size()==static_cast<size_t>(roofWidth)*roofHeight;
  if(!roofCacheHit){
   cachedRoofOwnership.assign(static_cast<size_t>(roofWidth)*roofHeight,0);
@@ -4097,7 +4087,7 @@ void renderScene(const World& w,const Player& p,const Combat& combat,int width,i
   cachedRoofWorld=&w;
   cachedRoofWidth=roofWidth;
   cachedRoofHeight=roofHeight;
-  cachedRoofFingerprint=roofFingerprint;
+  cachedRoofRows=w.rows;
  }
  const auto& resolvedRoof=cachedRoofOwnership;
  // v2.492: A single visible roof spans 25, 49, or 81 backing tiles.
