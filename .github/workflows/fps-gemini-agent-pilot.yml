@@ -37,10 +37,13 @@ jobs:
           repo = os.environ['GITHUB_REPOSITORY']
           manual = os.environ.get('MANUAL_ISSUE', '')
           owner = repo.split('/')[0]
-          allowed = {'generator/geometry_validation.py','engine/src/cathedral_lighting.hpp','engine/src/cathedral_atmosphere.hpp'}
+          from tools.fps_gemini_agent_pilot import scoped_target
           def scoped(issue):
-              matches = re.findall(r'^Agent allowed file: ([^\r\n]+)$', issue.get('body') or '', re.M)
-              return (len(matches) == 1 and matches[0] in allowed) if matches else 'README' in (issue['title'] + ' ' + (issue.get('body') or '')).upper()
+              try:
+                  scoped_target(issue)
+                  return True
+              except ValueError:
+                  return False
           def eligible(issue):
               labels = {x['name'] for x in issue['labels']}
               return ('pull_request' not in issue and issue['state'] == 'open'
@@ -81,57 +84,6 @@ jobs:
           print(f'Selected issue: {selected or "none; no Gemini call"}')
           PY
       - name: Make bounded scoped edit and open review PR
-        if: steps.select.outputs.run_agent == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GEMINI_MODEL: gemini-3.5-flash-lite
-          ISSUE_NUMBER: ${{ steps.select.outputs.issue_number }}
-        run: python3 tools/fps_gemini_agent_pilot.py
-, issue.get('body') or '', re.M)
-              return (len(matches) == 1 and matches[0] in allowed) if matches else 'README' in (issue['title'] + ' ' + (issue.get('body') or '')).upper()
-          def eligible(issue):
-              labels = {x['name'] for x in issue['labels']}
-              return ('pull_request' not in issue and issue['state'] == 'open'
-                      and issue['user']['login'] == owner and 'agent-ready' in labels
-                      and not labels & {'blocked','needs-human','do-not-merge'}
-                      and 'README' in (issue['title'] + ' ' + (issue.get('body') or '')).upper())
-          prs = api(f'repos/{repo}/pulls?state=all&per_page=100')
-          prefix = 'fps-agent/issue-'
-          active = any(p['state'] == 'open' and p['head']['ref'].startswith(prefix) for p in prs)
-          selected = ''
-          if manual:
-              if not manual.isdecimal():
-                  raise ValueError('Invalid issue number')
-              if not active and eligible(api(f'repos/{repo}/issues/{manual}')) and not any(p['head']['ref'].startswith(f'{prefix}{manual}-') for p in prs):
-                  selected = manual
-          if not manual:
-              issues = api(f'repos/{repo}/issues?state=open&labels=agent-ready&per_page=100')
-              prs = api(f'repos/{repo}/pulls?state=all&per_page=100')
-              prefix = 'fps-agent/issue-'
-              # Pause automatic proposals until the previous agent PR is reviewed.
-              active = any(p['state'] == 'open' and p['head']['ref'].startswith(prefix) for p in prs)
-              if not active:
-                  for issue in sorted(issues, key=lambda x: (next((i for i in range(3) if x['title'].upper().startswith(f'P{i}:') or f'p{i}' in {l['name'].lower() for l in x['labels']}),3), x['number'])):
-                      if not eligible(issue):
-                          continue
-                      labels = {x['name'] for x in issue['labels']}
-                      body = issue.get('body') or ''
-                      number = issue['number']
-                      if 'pull_request' in issue or labels & {'blocked','needs-human','do-not-merge'}:
-                          continue
-                      if 'README' not in (issue['title'] + ' ' + body).upper():
-                          continue
-                      if any(p['head']['ref'].startswith(f'{prefix}{number}-') for p in prs):
-                          continue
-                      selected = str(number)
-                      break
-          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
-              out.write(f'issue_number={selected}\n')
-              out.write(f'run_agent={str(bool(selected)).lower()}\n')
-          print(f'Selected issue: {selected or "none; no Gemini call"}')
-          PY
-      - name: Make bounded documentation edit and open review PR
         if: steps.select.outputs.run_agent == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
