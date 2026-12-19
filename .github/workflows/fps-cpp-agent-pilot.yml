@@ -11,7 +11,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
-  issues: read
+  issues: write
 concurrency:
   group: fps-cpp-gemini-agent-pilot
   cancel-in-progress: false
@@ -31,9 +31,19 @@ jobs:
       - name: Validate pilot script syntax without secrets
         run: python -m py_compile tools/fps_cpp_agent_pilot.py
       - name: Run one owner-approved bounded C++ task
+        id: propose
         env:
           GH_TOKEN: ${{ github.token }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: gemini-3.5-flash-lite
           ISSUE_NUMBER: ${{ inputs.issue_number }}
         run: python tools/fps_cpp_agent_pilot.py
+      - name: Quarantine failed issue to prevent blind retries
+        if: failure() && steps.propose.outputs.issue_number != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ steps.propose.outputs.issue_number }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh issue edit "$ISSUE_NUMBER" --repo "$GH_REPO" --add-label blocked
+          gh issue comment "$ISSUE_NUMBER" --repo "$GH_REPO" --body "The automated C++ agent attempt failed. This issue is blocked from automatic retries until the failed run is reviewed and the root cause fixed. Remove the blocked label to requeue it. Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
