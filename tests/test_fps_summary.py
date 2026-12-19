@@ -58,6 +58,16 @@ class FpsSummaryTests(unittest.TestCase):
   tmp,path=self.write_csv(rows)
   with tmp:
    with self.assertRaisesRegex(ValueError,'slow-frame counts'): summarize(path)
+ def test_rejects_maximum_frame_time_below_average(self):
+  rows=self.rows(); rows[0]['max_frame_ms']=rows[0]['average_frame_ms']-1
+  tmp,path=self.write_csv(rows)
+  with tmp:
+   with self.assertRaisesRegex(ValueError,'maximum frame time'): summarize(path)
+ def test_rejects_fractional_maximum_submission_count(self):
+  rows=self.rows(); rows[0]['max_gl_submissions']=120.5
+  tmp,path=self.write_csv(rows)
+  with tmp:
+   with self.assertRaisesRegex(ValueError,'counts must be integers'): summarize(path)
  def test_rejects_negative_renderer_timing(self):
   rows=self.rows(); rows[0]['average_swap_wait_ms']=-1; tmp,path=self.write_csv(rows)
   with tmp:
