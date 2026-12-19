@@ -1,0 +1,39 @@
+name: FPS C++ Gemini agent pilot (event-driven, review-only)
+on:
+  pull_request:
+    types: [closed]
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: "Optional owner-authored, explicitly scoped good-first-issue number"
+        required: false
+        type: string
+permissions:
+  contents: write
+  pull-requests: write
+  issues: read
+concurrency:
+  group: fps-cpp-gemini-agent-pilot
+  cancel-in-progress: false
+jobs:
+  propose:
+    if: github.ref == 'refs/heads/main' && ((github.event_name == 'pull_request' && github.actor == github.repository_owner && github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main') || (github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner))
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/heads/main
+          persist-credentials: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate pilot script syntax without secrets
+        run: python -m py_compile tools/fps_cpp_agent_pilot.py
+      - name: Run one owner-approved bounded C++ task
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: gemini-3.5-flash-lite
+          ISSUE_NUMBER: ${{ inputs.issue_number }}
+        run: python tools/fps_cpp_agent_pilot.py
