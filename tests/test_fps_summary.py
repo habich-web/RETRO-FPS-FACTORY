@@ -33,8 +33,7 @@ class FpsSummaryTests(unittest.TestCase):
    output=path.with_name('summary.json')
    run=subprocess.run([sys.executable,str(Path(__file__).resolve().parents[1]/'tools'/'summarize_fps_benchmark.py'),str(path),'--json-output',str(output)],capture_output=True,text=True,check=True)
    self.assertEqual(json.loads(output.read_text(encoding='utf-8')),json.loads(run.stdout))
-   self.assertEqual(output.read_text(encoding='utf-8')[-1], '
-')
+   self.assertEqual(output.read_text(encoding='utf-8')[-1], '\n')
  def test_legacy_csv_remains_supported(self):
   legacy_fields=['elapsed_s','frames','average_fps','average_render_submit_ms','average_swap_wait_ms']
   tmp=tempfile.TemporaryDirectory(); path=Path(tmp.name)/'legacy.csv'
