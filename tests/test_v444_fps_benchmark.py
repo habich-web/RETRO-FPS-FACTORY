@@ -51,4 +51,7 @@ class Benchmark(unittest.TestCase):
   package=(R/'tools/package_cathedral_evidence.py').read_text()
   self.assertIn("performance/fps_device_info.txt",package)
   self.assertIn("performance/fps_summary.json",package)
+  self.assertIn("abs(device.stat().st_mtime-fps.stat().st_mtime)>180",package)
+  self.assertIn("abs(summary.stat().st_mtime-fps.stat().st_mtime)>180",package)
+  self.assertIn("json.loads(summary.read_text",package)
  def test_version(self):self.assertRegex((R/'VERSION').read_text().strip(),r'^2\.\d+\.\d+$')
