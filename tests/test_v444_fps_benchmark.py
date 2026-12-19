@@ -22,4 +22,12 @@ class Benchmark(unittest.TestCase):
                'RETRO_FPS_ISOLATE_PASS','RETRO_FPS_CEILING_ROOM'):
    self.assertIn(f'set "{name}="',b)
   self.assertIn('RETRO_FPS_BENCHMARK=1',b)
+ def test_auto_benchmark_captures_gpu_and_display_context(self):
+  b=(R/'tools/commands/AUTO_BENCHMARK_FPS.bat').read_text()
+  self.assertIn('FPS_BENCHMARK_DEVICE:',b)
+  self.assertIn('FPS_BENCHMARK_CONTEXT:',b)
+  self.assertIn('fps_device_info.txt',b)
+  package=(R/'tools/package_cathedral_evidence.py').read_text()
+  self.assertIn("performance/fps_device_info.txt",package)
+  self.assertIn("performance/fps_summary.json",package)
  def test_version(self):self.assertRegex((R/'VERSION').read_text().strip(),r'^2\.\d+\.\d+$')
