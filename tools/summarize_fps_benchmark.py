@@ -4,7 +4,7 @@ from pathlib import Path
 from statistics import median
 
 REQUIRED={'elapsed_s','frames','average_fps','average_render_submit_ms','average_swap_wait_ms'}
-EXTENDED={'max_frame_ms','frames_over_33ms','frames_over_50ms','max_render_submit_ms',
+EXTENDED={'average_frame_ms','max_frame_ms','frames_over_33ms','frames_over_50ms','max_render_submit_ms',
           'average_gl_submissions','max_gl_submissions','average_architectural_primitives',
           'max_architectural_primitives'}
 
@@ -19,7 +19,7 @@ def summarize(path):
     if fields.intersection(EXTENDED) and not has_extended:
         raise ValueError('incomplete extended renderer metrics')
     elapsed=frames=0; sample_fps=[]; submit_total=swap_total=0.0
-    extended_totals={key:0.0 for key in ('frames_over_33ms','frames_over_50ms',
+    extended_totals={key:0.0 for key in ('average_frame_ms','frames_over_33ms','frames_over_50ms',
       'average_gl_submissions','average_architectural_primitives')}
     extended_max={key:0.0 for key in ('max_frame_ms','max_render_submit_ms',
       'max_gl_submissions','max_architectural_primitives')}
@@ -57,7 +57,7 @@ def summarize(path):
       'p10_five_second_sample_fps':round(p10,3),
       'average_render_submit_ms':round(submit_total/frames,3),
       'average_swap_wait_ms':round(swap_total/frames,3),
-      'max_frame_ms':round(extended_max['max_frame_ms'],3) if has_extended else None,
+      'average_frame_ms':round(extended_totals['average_frame_ms']/frames,3) if has_extended else None,\n      'max_frame_ms':round(extended_max['max_frame_ms'],3) if has_extended else None,
       'one_percent_low_fps':None,
       'note':'Samples are aggregate windows. 1% lows and true frame-time percentiles require per-frame samples.'}
     if has_extended:
