@@ -59,7 +59,7 @@ def section(text, start, end):
 def run(case):
     sector = (ROOT/'engine/src/sector_demo.cpp').read_text()
     renderer = (ROOT/'engine/src/renderer.cpp').read_text()
-    owners = section(sector, 'bool roomHasVaultCanopy(', 'sector::V roomFacingNormal(')
+    owners = section(sector, '// The cathedral canopy replaces (not overlays) the old flat ceiling.', 'sector::V roomFacingNormal(')
     mesh = section(sector, '   const double cx=(minX+maxX)*.5,cy=(minY+maxY)*.5;', '   // v2.70: keep the cathedral masonry atlas active')
     molding = section(renderer, '   const bool roofEdgeEligible=', '   // v2.59.47: recessed shadow joint')
     tall = section(sector, ' if(!r.outdoor && (r.kind==72 || r.kind==73) && r.ceil-r.floor>=8.0){', '   const sector::V edge=wall.b-wall.a;')

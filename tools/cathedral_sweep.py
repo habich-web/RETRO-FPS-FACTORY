@@ -1,6 +1,7 @@
 """Measure visible decoration in fixed-pose triples, excluding the HUD."""
 import csv
 import json
+import os
 import statistics
 import struct
 import subprocess
@@ -72,7 +73,8 @@ def main(exe, folder, quick=False):
                 str(pitch), '--regression-frames', str(frames), '--regression-csv', path]
         if quick:
             args.append('--quick-sweep')
-        run = subprocess.run(args, capture_output=True, timeout=360)
+        run = subprocess.run(args, capture_output=True, timeout=360,
+                             env={**os.environ, 'RETRO_FPS_PORTAL_AUDIT': '1'})
         path.with_suffix('.log').write_bytes(run.stdout+run.stderr)
         print(run.stderr.decode(errors='replace'), flush=True)
         run.check_returncode()

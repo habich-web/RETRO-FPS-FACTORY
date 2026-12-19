@@ -25,14 +25,19 @@
 #include <cstring>
 #include <array>
 #include <bit>
-#include <unordered_map>
 #include <set>
+#include <unordered_map>
 #include <iostream>
 #include <fstream>
 #include <sstream>
 #include <filesystem>
 #include <random>
 namespace {
+// Verbose geometry audits are opt-in, never part of ordinary gameplay.
+bool verbosePortalAudit(){
+ static const bool enabled=[](){const char* v=std::getenv("RETRO_FPS_PORTAL_AUDIT");return v&&std::strcmp(v,"1")==0;}();
+ return enabled;
+}
 // CPU submission counters: a submission is one immediate-mode begin/end batch.
 // Architectural primitives are complete submitted quads/triangles in room scopes,
 // including floors, ceilings, walls and decoration, before GPU clipping/culling.
@@ -485,7 +490,7 @@ void v(sector::V p,double z){auto& t=architectureTrace();if(t.enabled&&t.owner>=
 void litWallVertex(sector::V point,double z,float baseR,float baseG,float baseB,bool neutralStone=false,bool flatWallProbeActive=false,double wallBottom=0.0,double wallTop=10.0,double bayU=0.5);
 // The cathedral canopy replaces (not overlays) the old flat ceiling.
 // Keep this decision consistent with architecture() below.
-bool roomHasVaultCanopy(const sector::Room& r){
+bool computeRoomHasVaultCanopy(const sector::Room& r){
  if(r.walls.empty() || !std::isfinite(r.floor) || !std::isfinite(r.ceil) || r.ceil<=r.floor)return false;
  double minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9;
  for(const auto& wall:r.walls){
@@ -525,8 +530,24 @@ bool roomHasVaultCanopy(const sector::Room& r){
  return cathedral::hasVaultCanopy(r.outdoor,r.kind,int(r.walls.size()),
                                  maxX-minX,maxY-minY,r.ceil-r.floor);
 }
+// Cache only within a render invocation: room geometry cannot change during it.
+struct VaultOwnershipFrame {
+ std::unordered_map<const sector::Room*,bool> canopy,adaptive;
+ bool active=false;
+};
+VaultOwnershipFrame vaultOwnershipFrame;
+struct VaultOwnershipScope {
+ VaultOwnershipScope(){vaultOwnershipFrame.canopy.clear();vaultOwnershipFrame.adaptive.clear();vaultOwnershipFrame.active=true;}
+ ~VaultOwnershipScope(){vaultOwnershipFrame.active=false;}
+};
+bool roomHasVaultCanopy(const sector::Room& r){
+ if(!vaultOwnershipFrame.active)return computeRoomHasVaultCanopy(r);
+ auto& cache=vaultOwnershipFrame.canopy;
+ auto it=cache.find(&r);if(it!=cache.end())return it->second;
+ return cache.emplace(&r,computeRoomHasVaultCanopy(r)).first->second;
+}
 // v2.33: One ceiling owner for every indoor cathedral room.
-bool roomUsesAdaptiveVault(const sector::Room& r){
+bool computeRoomUsesAdaptiveVault(const sector::Room& r){
  if(r.outdoor || r.kind<72 || r.kind>79 || r.walls.size()<4 || roomHasVaultCanopy(r) ||
     !std::isfinite(r.floor)||!std::isfinite(r.ceil)||r.ceil<=r.floor)return false;
  double minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9;
@@ -581,6 +602,12 @@ bool roomUsesAdaptiveVault(const sector::Room& r){
   }
  }
  return cathedral::hasVaultCanopy(false,r.kind,int(r.walls.size()),maxX-minX,maxY-minY,r.ceil-r.floor);
+}
+bool roomUsesAdaptiveVault(const sector::Room& r){
+ if(!vaultOwnershipFrame.active)return computeRoomUsesAdaptiveVault(r);
+ auto& cache=vaultOwnershipFrame.adaptive;
+ auto it=cache.find(&r);if(it!=cache.end())return it->second;
+ return cache.emplace(&r,computeRoomUsesAdaptiveVault(r)).first->second;
 }
 sector::V roomFacingNormal(const sector::Room& room,sector::V edge);
 static bool isGothicMasonryKind(int kind);
@@ -4796,7 +4823,7 @@ static bool sectorPortalHeadersVisible=true; // F12: upper portal masonry diagno
 static bool sectorSolidWallsVisible=true; // F13: isolate solid backing walls (visual diagnostic only)
 static bool sectorVaultSeamsVisible=true; // F11: shared vault seam diagnostic
 static constexpr const char* sectorBuildIdentity=RETRO_FPS_IDENTITY;
-void render(const sector::Game& game,double pitch,double eyeHeight,int width,int height,const Art& art,const Settings& settings,double animation,double flash){staticWallMeshes.beginLevel(game.factorySeed,game.seed);const auto& w=game.world;auto p=game.player;double angle=game.yaw;glViewport(0,0,width,height);glClearColor(.06f,.10f,.16f,1);
+void render(const sector::Game& game,double pitch,double eyeHeight,int width,int height,const Art& art,const Settings& settings,double animation,double flash){VaultOwnershipScope ownershipScope;staticWallMeshes.beginLevel(game.factorySeed,game.seed);const auto& w=game.world;auto p=game.player;double angle=game.yaw;glViewport(0,0,width,height);glClearColor(.06f,.10f,.16f,1);
  if(surfaceOwnerProbe()){
   glClearStencil(0);glStencilMask(0xFF);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_STENCIL_BUFFER_BIT);
   glEnable(GL_STENCIL_TEST);glStencilOp(GL_KEEP,GL_KEEP,GL_REPLACE);setStencilOwner("unscoped");
@@ -5281,6 +5308,7 @@ for(size_t wallIndex=0;wallIndex<r.walls.size();++wallIndex){
   }
  }
  // v2.356: audit actual large wall envelopes before changing geometry.
+ if(verbosePortalAudit()){
  const double auditEdgeLength=std::sqrt(sector::len2(wall.b-wall.a));
  if(std::isfinite(auditEdgeLength)&&auditEdgeLength>12.0 &&
     std::isfinite(r.floor)&&std::isfinite(r.ceil)&&r.ceil-r.floor>10.0){
@@ -5290,6 +5318,7 @@ for(size_t wallIndex=0;wallIndex<r.walls.size();++wallIndex){
    "sill=%.3f lintel=%.3f\n",
    i,wallIndex,resolvedWallNeighbor,hasValidPortalNeighbor?1:0,
    auditEdgeLength,r.floor,r.ceil,wall.sill,wall.lintel);
+ }
  }
  WallAuditScope auditScope(static_cast<int>(i),static_cast<int>(wallIndex),wall.neighbor,"sector_wall_or_portal");
  // A door's animated panel is the actual surface, not a solid wall behind it.
@@ -5502,7 +5531,7 @@ if(hasValidPortalNeighbor){
  // those that never enter the seam builder. Previous diagnostics only
  // described accepted owners and could not explain zero transitions.
  // The bounds are reported in world units to correlate with screenshots.
- if(sectorVaultSeamsVisible && sectorSolidWallsVisible &&
+ if(verbosePortalAudit() && sectorVaultSeamsVisible && sectorSolidWallsVisible &&
     sectorArchitectureDiagnostic!=2){
   const double portalSharedCeiling=std::min(r.ceil,other.ceil);
   const double roof0=thisVault?vaultBoundaryElevation(r,wall.a):r.ceil;
@@ -5593,7 +5622,7 @@ if(hasValidPortalNeighbor){
      sector::len2(wall.b-wall.a)>1e-8){
    wallQuad(wall.a,wall.b,masonryBottom,masonryBottom,
             upperCeiling,upperCeiling,wall.material,art);
-   std::fprintf(stderr,
+   if(verbosePortalAudit()) std::fprintf(stderr,
     "PORTAL_FLAT_CEILING_INFILL: room=%zu neighbor=%d bottom=%.3f top=%.3f height=%.3f\n",
     i,resolvedWallNeighbor,masonryBottom,upperCeiling,infillHeight);
   }
@@ -5611,7 +5640,7 @@ if(hasValidPortalNeighbor){
   // ceiling unchanged. Vault/vault seams retain their previous upper bound.
   const double sharedCeiling=std::min(r.ceil,other.ceil);
   const double high=mixedRoofOwnership ? std::max(r.ceil,other.ceil) : sharedCeiling;
-  std::fprintf(stderr,
+  if(verbosePortalAudit()) std::fprintf(stderr,
    "PORTAL_SPANDREL_OWNER: room=%zu neighbor=%d mixed=%d vaulted_owner=%d "
    "room_ceil=%.3f neighbor_ceil=%.3f shared_ceil=%.3f top=%.3f "
    "portal_lintel=%.3f reciprocal_lintel=%.3f\n",
@@ -5981,7 +6010,7 @@ if(hasValidPortalNeighbor){
     spandrelFullySubmergedIntervals,spandrelBelowOpeningRejected,
     spandrelInvalidRejected,seamLength);
   }
-  std::fprintf(stderr,
+  if(verbosePortalAudit()) std::fprintf(stderr,
    "PORTAL_SPANDREL_RESULT: room=%zu neighbor=%d mixed=%d faces=%u "
    "clipped=%u bottom=%.3f top=%.3f material=%d opening_top=%.3f "
    "protected_opening_top=%.3f shared_ceiling=%.3f "
@@ -6163,7 +6192,7 @@ if(hasValidPortalNeighbor &&
 // walkable aperture, ceiling step, and sampled vault springlines before
 // any backing, portal header or architectural frame is submitted.
 // This is observational: it cannot alter portal collision or appearance.
-if(hasValidPortalNeighbor && int(i)<resolvedWallNeighbor){
+if(verbosePortalAudit() && hasValidPortalNeighbor && int(i)<resolvedWallNeighbor){
  const auto& portalOther=w.rooms[resolvedWallNeighbor];
  const sector::V portalMid=(wall.a+wall.b)*.5;
  const double portalFloor=std::max({r.floorAt(portalMid),

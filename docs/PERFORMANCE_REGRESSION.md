@@ -94,3 +94,12 @@ still pass through the original audit, GL and submission counters, and the
 reference renderer bypasses this cache. Regression captures compare the exact
 reference stream to first and subsequent cached draws and verify light/probe/
 geometry invalidation and capacity handling. No measured FPS uplift is claimed.
+
+### Combined sector release candidate (issue #100)
+
+The canopy lattice and frame-scoped ownership cache are enabled together with
+the persistent wall mesh cache. The CPU probe retains both ownership invalidation
+and lattice equality checks. Verbose portal audits now run only with
+`RETRO_FPS_PORTAL_AUDIT=1`; the cathedral sweep explicitly enables it, while
+normal gameplay and performance benchmarks do not emit repetitive portal traces.
+No speedup is claimed until comparable Windows hardware measurements pass.

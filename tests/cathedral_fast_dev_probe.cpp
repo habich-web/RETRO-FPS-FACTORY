@@ -311,6 +311,26 @@ void latticeProfile(){
   }
  }
 }
+void ownershipCache(){
+ // Compare cached results to the independent uncached computation for each room.
+ auto a=room(), b=room();b.outdoor=true;
+ {
+  VaultOwnershipScope scope;
+  check(roomHasVaultCanopy(a)&&!roomUsesAdaptiveVault(a),"cached rectangular owner");
+  check(!roomHasVaultCanopy(b)&&!roomUsesAdaptiveVault(b),"cached outdoor fallback");
+  check(vaultOwnershipFrame.canopy.size()==2&&vaultOwnershipFrame.adaptive.size()==2,"cache stores both positive and negative decisions by room");
+  check(roomHasVaultCanopy(a)==computeRoomHasVaultCanopy(a)&&roomUsesAdaptiveVault(a)==computeRoomUsesAdaptiveVault(a),"cached and direct decisions agree");
+ }
+ check(!vaultOwnershipFrame.active,"render scope releases ownership cache");
+ a.outdoor=true;b.outdoor=false;
+ check(!roomHasVaultCanopy(a)&&roomHasVaultCanopy(b),"out-of-render queries observe changed rooms");
+ {
+  VaultOwnershipScope scope;
+  check(vaultOwnershipFrame.canopy.empty()&&vaultOwnershipFrame.adaptive.empty(),"next render invalidates cached ownership");
+  check(!roomHasVaultCanopy(a)&&!roomUsesAdaptiveVault(a),"next render sees changed outdoors");
+  check(roomHasVaultCanopy(b)&&!roomUsesAdaptiveVault(b),"next render sees changed indoor room");
+ }
+}
 void profile(){
  for(double h:{6.5,8.,12.,24.}){
   auto p=cathedral::profile(h,0);
@@ -366,6 +386,6 @@ void trim(){
  boxes.clear();molding(15,9,false,401,true,true);check(!boxes.empty(),"full ornament mode preserves distant trim");
 }
 int main(int argc,char** argv){check(argc==2,"case required");std::string c=argv[1];
- if(c=="molding")trim();else if(c=="profile"){profile();latticeProfile();}else if(c=="ownership"){ownership();doorLookup();}else if(c=="mesh"){canopy();batching();wallLightingGrid();}else if(c=="supports")supports();else check(false,"unknown case");
+ if(c=="molding")trim();else if(c=="profile"){profile();latticeProfile();}else if(c=="ownership"){ownership();doorLookup();ownershipCache();}else if(c=="mesh"){canopy();batching();wallLightingGrid();}else if(c=="supports")supports();else check(false,"unknown case");
  std::printf("PASS cathedral behavior: %s\n",argv[1]);
 }
