@@ -22,5 +22,7 @@ if errorlevel 1 (popd & echo ERROR: Could not copy benchmark results. & exit /b 
 popd
 python "tools\verify_auto_fps.py" "reports\retro_fps_sector_fps.csv"
 if errorlevel 1 (echo ERROR: FPS report verification failed. & exit /b 1)
-echo PASS: Fresh benchmark CSV verified and ready for capture ZIP.
+python "tools\summarize_fps_benchmark.py" "reports\retro_fps_sector_fps.csv" --json-output "reports\fps_summary.json"
+if errorlevel 1 (echo ERROR: FPS summary generation failed. & exit /b 1)
+echo PASS: Fresh benchmark CSV and summary verified and ready for capture ZIP.
 exit /b 0
