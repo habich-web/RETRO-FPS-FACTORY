@@ -59,7 +59,7 @@ jobs:
               # Pause automatic proposals until the previous agent PR is reviewed.
               active = any(p['state'] == 'open' and p['head']['ref'].startswith(prefix) for p in prs)
               if not active:
-                  for issue in sorted(issues, key=lambda x: (next((i for i in range(3) if x['title'].upper().startswith(f'P{i}:') or f'p{i}' in {l['name'].lower() for l in x['labels']}),3), x['number'])):
+                  for issue in sorted(issues, key=lambda item: item['number']):
                       if not eligible(issue):
                           continue
                       labels = {x['name'] for x in issue['labels']}
