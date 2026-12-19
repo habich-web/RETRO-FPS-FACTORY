@@ -19,7 +19,8 @@ def summarize(path):
     if fields.intersection(EXTENDED) and not has_extended:
         raise ValueError('incomplete extended renderer metrics')
     elapsed=frames=0; sample_fps=[]; submit_total=swap_total=0.0
-    extended_totals={key:0.0 for key in ('average_frame_ms','frames_over_33ms','frames_over_50ms',
+    slow_counts={'frames_over_33ms':0,'frames_over_50ms':0}
+    extended_totals={key:0.0 for key in ('average_frame_ms',
       'average_gl_submissions','average_architectural_primitives')}
     extended_max={key:0.0 for key in ('max_frame_ms','max_render_submit_ms',
       'max_gl_submissions','max_architectural_primitives')}
@@ -52,6 +53,7 @@ def summarize(path):
         submit_total+=values['average_render_submit_ms']*n
         swap_total+=values['average_swap_wait_ms']*n
         if has_extended:
+            for key in slow_counts: slow_counts[key]+=int(values[key])
             for key in extended_totals: extended_totals[key]+=values[key]*n
             for key in extended_max: extended_max[key]=max(extended_max[key],values[key])
     if elapsed<24 or frames<50:
@@ -70,8 +72,8 @@ def summarize(path):
       'note':'Samples are aggregate windows. 1% lows and true frame-time percentiles require per-frame samples.'}
     if has_extended:
         result.update({
-          'frames_over_33ms':int(extended_totals['frames_over_33ms']),
-          'frames_over_50ms':int(extended_totals['frames_over_50ms']),
+          'frames_over_33ms':slow_counts['frames_over_33ms'],
+          'frames_over_50ms':slow_counts['frames_over_50ms'],
           'max_render_submit_ms':round(extended_max['max_render_submit_ms'],3),
           'average_gl_submissions_per_frame':round(extended_totals['average_gl_submissions']/frames,3),
           'max_gl_submissions_per_frame':int(extended_max['max_gl_submissions']),
