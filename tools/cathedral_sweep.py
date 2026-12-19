@@ -67,6 +67,11 @@ def main(exe, folder, quick=False):
     indices = range(0, frames, frames//4)
     folder.mkdir(parents=True, exist_ok=False)
     results = []
+    # Exercise the experimental path on the PR candidate only, or an explicit
+    # local opt-in. Baseline capture always retains its original configuration.
+    event = os.environ.get('GITHUB_EVENT_NAME')
+    array_candidate = event != 'baseline_capture' and (event == 'pull_request' or
+                      os.environ.get('RETRO_FPS_CACHED_WALL_ARRAYS') == '1')
     for pitch in (0, 32):
         path = folder / f'pitch{pitch}.csv'
         args = [exe, '--seed', '18484', '--cathedral-sweep', '--capture-pitch-deg',
@@ -74,10 +79,20 @@ def main(exe, folder, quick=False):
         if quick:
             args.append('--quick-sweep')
         run = subprocess.run(args, capture_output=True, timeout=360,
-                             env={**os.environ, 'RETRO_FPS_PORTAL_AUDIT': '1'})
+                             env={**os.environ, 'RETRO_FPS_PORTAL_AUDIT': '1',
+                                  'RETRO_FPS_CACHED_WALL_ARRAYS': '1' if array_candidate else '0'})
         path.with_suffix('.log').write_bytes(run.stdout+run.stderr)
         print(run.stderr.decode(errors='replace'), flush=True)
         run.check_returncode()
+        if array_candidate:
+            import re
+            match = re.search(rb'CACHED_WALL_ARRAY_SWEEP: batches=(\d+)', run.stderr)
+            captures = [(int(frame), int(batches)) for frame, batches in
+                        re.findall(rb'CACHED_WALL_ARRAY_CAPTURE: frame=(\d+) batches=(\d+)', run.stderr)]
+            if (not match or int(match[1]) <= 0 or
+                    [frame for frame, _ in captures] != list(indices) or
+                    any(batches <= 0 for _, batches in captures)):
+                raise ValueError('Experimental cached wall array path was not exercised')
         with path.open() as stream:
             rows = list(csv.DictReader(stream))
         if [int(r['frame']) for r in rows] != [i for i in range(frames) if i not in indices]:
