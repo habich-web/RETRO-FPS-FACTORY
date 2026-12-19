@@ -11,6 +11,16 @@ if errorlevel 1 (echo ERROR: FPS executable version mismatch. & exit /b 1)
 rem Delete old results BEFORE the run: stale FPS evidence is never acceptable.
 if exist "reports\retro_fps_sector_fps.csv" del /q "reports\retro_fps_sector_fps.csv"
 if exist "dist\RetroFPS\retro_fps_sector_fps.csv" del /q "dist\RetroFPS\retro_fps_sector_fps.csv"
+rem A performance benchmark must measure normal gameplay, not diagnostic tracing.
+rem Clear inherited audit/isolation switches for this process only; manual audit tools remain available.
+set "RETRO_FPS_PORTAL_AUDIT="
+set "RETRO_FPS_PORTAL_STEP_AUDIT="
+set "RETRO_FPS_PRIMITIVE_AUDIT="
+set "RETRO_FPS_WALL_AUDIT="
+set "RETRO_FPS_ISOLATE_PASS="
+set "RETRO_FPS_CEILING_ROOM="
+set "RETRO_FPS_BENCHMARK=1"
+echo Diagnostic audit and render-isolation overrides disabled for this benchmark.
 echo Running unattended, fixed-seed, 30-second benchmark on the actual game...
 pushd "dist\RetroFPS"
 "%EXE%" --seed 18484 --benchmark-seconds 30 > "%CD%\..\..\reports\fps_benchmark_stdout.log" 2>&1
