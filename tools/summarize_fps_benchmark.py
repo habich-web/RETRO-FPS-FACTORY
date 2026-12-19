@@ -39,7 +39,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('csv_path',type=Path); parser.add_argument('--json-output',type=Path)
     args=parser.parse_args(); result=summarize(args.csv_path)
-    rendered=json.dumps(result,indent=2)+'\\n'
+    rendered=json.dumps(result,indent=2)+'\n'
     output=args.json_output or args.csv_path.with_name('fps_summary.json')
     output.write_text(rendered,encoding='utf-8'); print(rendered,end='')
 
