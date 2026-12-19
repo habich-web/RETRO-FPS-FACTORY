@@ -1035,6 +1035,8 @@ public:
  size_t vertices()const{return vertices_;}
 };
 StaticWallMeshCache staticWallMeshes;
+// Independent budget: at most 32 full 32x32 canopies. Never evict wall meshes.
+StaticWallMeshCache staticCanopies(32*4096,32);
 // v2.59.97: record WHO emitted each complete wall surface, not just raw
 // decoration vertices. This captures opaque backing, portal spandrels and
 // frames, including geometry that previously escaped architecture tracing.
@@ -4610,6 +4612,29 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
    // All 1024 panels retain their exact geometry, material and per-vertex
    // room lighting. Reuse normalized profile samples across rooms/frames;
    // only the 1089 unique heightfield vertices are evaluated per room.
+   // Cache only the fixed panel surface. Ribs and lamps remain live.
+   const bool reuseCanopy=!referenceDraw&&!architectureTrace().enabled&&
+    !primitiveAudit().enabled&&!activeGeometryProbe()&&!surfaceOwnerProbe();
+   WallMeshKey canopyKey;
+   const std::vector<WallMeshVertex>* panels=nullptr;
+   if(reuseCanopy){
+    // Exact footprint, profile and ordered room lights determine all attributes.
+    canopyKey=wallMeshKey({cx,cy},{ex,ey},r.ceil,r.floor,segments,0,false,false,0,0,0,{},{});
+    panels=staticCanopies.find(canopyKey);
+   }
+   if(panels){
+    auditedBegin(GL_QUADS);
+    for(const auto& item:*panels){
+     glColor3f(item.color[0],item.color[1],item.color[2]);
+     glTexCoord2d(item.uv[0],item.uv[1]);
+     v({item.position[0],-item.position[2]},item.position[1]);
+    }
+    auditedEnd();
+   }else{
+   constexpr size_t panelVertices=4*segments*segments;
+   const bool recordPanels=reuseCanopy&&staticCanopies.canReserve(panelVertices);
+   std::vector<WallMeshVertex> surface;
+   if(recordPanels)surface.reserve(panelVertices);
    static const cathedral::CanopyLattice<segments> lattice;
    std::array<double,(segments+1)*(segments+1)> heights{};
    for(int y=0;y<=segments;++y)for(int x=0;x<=segments;++x)
@@ -4628,13 +4653,19 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
     const auto vaultVertex=[&](int ix,int iy){
      const double u=lattice.axis[ix],vv=lattice.axis[iy];
      const sector::V pos{cx+ex*u,cy+ey*vv};const double z=heights[iy*(segments+1)+ix];
-     litWallVertex(pos,z,stoneR*2.0f,stoneG*2.0f,stoneB*2.0f);
+     if(recordPanels){
+      const auto rgb=wallLightColor(pos,z,stoneR*2.0f,stoneG*2.0f,stoneB*2.0f,false,false,0.,10.,.5);
+      surface.emplace_back(pos,z,(u+1.)*3.0,(vv+1.)*3.0,rgb);
+      glColor3f(rgb[0],rgb[1],rgb[2]);
+     }else litWallVertex(pos,z,stoneR*2.0f,stoneG*2.0f,stoneB*2.0f);
      glTexCoord2d((u+1.)*3.0,(vv+1.)*3.0);v(pos,z);
     };
     vaultVertex(x,y);vaultVertex(x+1,y);
     vaultVertex(x+1,y+1);vaultVertex(x,y+1);
    }
    auditedEnd();
+   if(recordPanels)staticCanopies.retain(std::move(canopyKey),std::move(surface));
+   }
    // v2.70: keep the cathedral masonry atlas active for the profile-following
    // structural ribs. Previously these ribs were flat untextured gray polygons,
    // visually disconnecting them from the dressed-stone vault above.
@@ -4871,7 +4902,7 @@ static bool sectorPortalHeadersVisible=true; // F12: upper portal masonry diagno
 static bool sectorSolidWallsVisible=true; // F13: isolate solid backing walls (visual diagnostic only)
 static bool sectorVaultSeamsVisible=true; // F11: shared vault seam diagnostic
 static constexpr const char* sectorBuildIdentity=RETRO_FPS_IDENTITY;
-void render(const sector::Game& game,double pitch,double eyeHeight,int width,int height,const Art& art,const Settings& settings,double animation,double flash){VaultOwnershipScope ownershipScope;staticWallMeshes.beginLevel(game.factorySeed,game.seed);const auto& w=game.world;auto p=game.player;double angle=game.yaw;glViewport(0,0,width,height);glClearColor(.06f,.10f,.16f,1);
+void render(const sector::Game& game,double pitch,double eyeHeight,int width,int height,const Art& art,const Settings& settings,double animation,double flash){VaultOwnershipScope ownershipScope;staticWallMeshes.beginLevel(game.factorySeed,game.seed);staticCanopies.beginLevel(game.factorySeed,game.seed);const auto& w=game.world;auto p=game.player;double angle=game.yaw;glViewport(0,0,width,height);glClearColor(.06f,.10f,.16f,1);
  if(surfaceOwnerProbe()){
   glClearStencil(0);glStencilMask(0xFF);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_STENCIL_BUFFER_BIT);
   glEnable(GL_STENCIL_TEST);glStencilOp(GL_KEEP,GL_KEEP,GL_REPLACE);setStencilOwner("unscoped");
