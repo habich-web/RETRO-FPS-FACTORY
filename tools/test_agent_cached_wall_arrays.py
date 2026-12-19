@@ -72,6 +72,7 @@ int main(int argc,char**){
  if(argc==1){assert(!trySubmitCachedWallArray(mesh)&&draws==0);return 0;}
  assert(trySubmitCachedWallArray(mesh));
  assert(draws==1&&pushes==1&&pops==1&&enables==3);
+ assert(cachedWallArrayVertices==4);
  assert(frameRenderCounters.submissions==1&&frameRenderCounters.architecturalPrimitives==1&&cachedWallArrayBatches==1);
  assert(lastColor[0]==.375f&&lastUV[0]==3.25&&lastUV[1]==3.5);
  architecture=false;assert(trySubmitCachedWallArray(mesh));
@@ -83,6 +84,7 @@ int main(int argc,char**){
  stencil=1;assert(!trySubmitCachedWallArray(mesh));stencil=0;
  assert(!trySubmitCachedWallArray({}));mesh.pop_back();assert(!trySubmitCachedWallArray(mesh));
  assert(draws==2&&pushes==2&&pops==2);
+ assert(cachedWallArrayVertices==8);
 }
 """
         import os
