@@ -87,11 +87,11 @@ def main(exe, folder, quick=False):
         if array_candidate:
             import re
             match = re.search(rb'CACHED_WALL_ARRAY_SWEEP: batches=(\d+)', run.stderr)
-            captures = [(int(frame), int(batches)) for frame, batches in
-                        re.findall(rb'CACHED_WALL_ARRAY_CAPTURE: frame=(\d+) batches=(\d+)', run.stderr)]
+            captures = [(int(frame), int(batches), int(vertices)) for frame, batches, vertices in
+                        re.findall(rb'CACHED_WALL_ARRAY_CAPTURE: frame=(\d+) batches=(\d+) vertices=(\d+)', run.stderr)]
             if (not match or int(match[1]) <= 0 or
-                    [frame for frame, _ in captures] != list(indices) or
-                    any(batches <= 0 for _, batches in captures)):
+                    [frame for frame, _, _ in captures] != list(indices) or
+                    any(batches <= 0 or vertices < 4*batches or vertices % 4 for _, batches, vertices in captures)):
                 raise ValueError('Experimental cached wall array path was not exercised')
         with path.open() as stream:
             rows = list(csv.DictReader(stream))
