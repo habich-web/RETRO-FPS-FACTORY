@@ -18,6 +18,13 @@ jobs:
         run: |
           call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
           python tools/architectural_integrity_gate.py
+      - name: Cache SDL3 FetchContent sources and build tree
+        uses: actions/cache@v4
+        with:
+          path: build/_deps
+          key: windows-cmake-fetchcontent-${{ runner.os }}-${{ hashFiles('CMakeLists.txt') }}-v1
+          restore-keys: |
+            windows-cmake-fetchcontent-${{ runner.os }}-
       - name: Configure Windows build
         run: cmake -S . -B build -A x64 -DRFF_FETCH_SDL3=ON -DBUILD_TESTING=ON
       - name: Build game
