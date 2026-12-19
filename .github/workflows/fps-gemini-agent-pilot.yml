@@ -1,7 +1,5 @@
 name: FPS Gemini agent pilot (manual, one approved issue)
 on:
-  schedule:
-    - cron: '*/5 * * * *'
   workflow_dispatch:
     inputs:
       issue_number:
@@ -59,7 +57,15 @@ jobs:
               # Pause automatic proposals until the previous agent PR is reviewed.
               active = any(p['state'] == 'open' and p['head']['ref'].startswith(prefix) for p in prs)
               if not active:
-                  for issue in sorted(issues, key=lambda x: (next((i for i in range(3) if x['title'].upper().startswith(f'P{i}:') or f'p{i}' in {l['name'].lower() for l in x['labels']}),3), x['number'])):
+                  def priority(issue):
+                      title = issue.get('title', '').upper()
+                      labels = {label['name'].lower() for label in issue.get('labels', [])}
+                      for level in range(3):
+                          tag = 'P' + str(level) + ':'
+                          if title.startswith(tag) or ('p' + str(level)) in labels:
+                              return level
+                      return 3
+                  for issue in sorted(issues, key=lambda item: (priority(item), item['number'])):
                       if not eligible(issue):
                           continue
                       labels = {x['name'] for x in issue['labels']}
