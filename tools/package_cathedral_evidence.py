@@ -13,6 +13,7 @@ if missing:
 # Require new matching owner images and completed attribution, not merely
 # old normal captures. This is the actual CAPTURE_AND_SEND ZIP path.
 import json
+import math
 manifest_file=source/'cathedral_multiview_manifest.json'
 attribution_file=source/'cathedral_green_owner_attribution.json'
 if not manifest_file.is_file() or not attribution_file.is_file():
