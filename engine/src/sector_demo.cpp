@@ -8565,6 +8565,38 @@ void drawControls(int width,int height,const sector::Game& game){
  if(statusY+36*scale<height)hudText("GAME "+std::to_string(game.factorySeed)+" LEVEL "+std::to_string(game.seed)+" ROOMS "+std::to_string(game.world.rooms.size())+" DOORS "+std::to_string(game.doors.size())+" SECRETS "+std::to_string(game.secretsFound),x,statusY+27*scale,scale);
 }
 }
+// Benchmark-only frame distribution. Store at most 1 MiB and never report a
+// truncated run as complete. Sorting and logging happen after the game loop.
+class BenchmarkFrameTimes {
+ static constexpr std::size_t limit=131072;
+ std::vector<double> samples;
+ bool invalid=false;
+public:
+ void start(){samples.reserve(limit);}
+ void add(double ms){
+  if(invalid)return;
+  if(samples.size()>=limit||!std::isfinite(ms)||ms<=0.){invalid=true;return;}
+  samples.push_back(ms);
+ }
+ void report(std::FILE* out){
+  if(invalid||samples.empty()){
+   std::fprintf(out,"FPS_FRAME_DISTRIBUTION: unavailable (invalid, empty or over capacity)\n");
+   return;
+  }
+  std::sort(samples.begin(),samples.end());
+  const auto n=samples.size();
+  const double median=n%2?samples[n/2]:samples[n/2-1]*.5+samples[n/2]*.5;
+  const double p95=samples[(95*n+99)/100-1];
+  std::fprintf(out,"FPS_FRAME_DISTRIBUTION: frames=%zu median_ms=%.6f p95_ms=%.6f ",n,median,p95);
+  if(n<100){std::fprintf(out,"one_percent_low_fps=unavailable\n");return;}
+  const auto tail=(n+99)/100;
+  double sum=0.;
+  for(auto i=n-tail;i<n;++i)sum+=samples[i];
+  // Reciprocal of the mean duration of the slowest ceil(1% of frames).
+  std::fprintf(out,"one_percent_low_fps=%.6f slowest_frames=%zu\n",1000.*tail/sum,tail);
+ }
+};
+// End benchmark frame distribution
 int main(int argc,char**argv){for(int i=1;i<argc;++i)if(std::string(argv[i])=="--version"){std::puts(sectorBuildIdentity);return 0;}uint32_t seed=std::random_device{}();bool validateOnly=false;std::string capturePath;std::string geometryReportPath;int captureCathedralRoom=-1;double captureYawDegrees=0.0;double capturePitchDegrees=0.0;int autoBenchmarkSeconds=0;for(int i=1;i<argc;++i)if(std::string(argv[i])=="--validate")validateOnly=true;for(int i=1;i<argc;++i)if(std::string(argv[i])=="--capture"&&i+1<argc)capturePath=argv[++i];for(int i=1;i<argc;++i)if(std::string(argv[i])=="--geometry-report"&&i+1<argc)geometryReportPath=argv[++i];for(int i=1;i<argc;++i)if(std::string(argv[i])=="--seed"&&i+1<argc)seed=(uint32_t)std::strtoul(argv[++i],nullptr,10);for(int i=1;i<argc;++i)if(std::string(argv[i])=="--capture-cathedral-room"&&i+1<argc)captureCathedralRoom=std::atoi(argv[++i]);for(int i=1;i<argc;++i)if(std::string(argv[i])=="--capture-yaw-deg"&&i+1<argc)captureYawDegrees=std::atof(argv[++i]);for(int i=1;i<argc;++i)if(std::string(argv[i])=="--capture-pitch-deg"&&i+1<argc)capturePitchDegrees=std::clamp(std::atof(argv[++i]),-68.0,68.0);for(int i=1;i<argc;++i)if(std::string(argv[i])=="--benchmark-seconds"&&i+1<argc)autoBenchmarkSeconds=std::clamp(std::atoi(argv[++i]),5,300);for(int i=1;i<argc;++i)if(std::string(argv[i])=="--game"&&i+1<argc)packageDir=argv[++i];
  // Fixed render workload: simulation stays at its seeded initial state.
  bool cathedralSweep=false, quickSweep=false;
@@ -8763,6 +8795,8 @@ if(regressionFrames>0){
 // v2.444: FPS instrumentation in the ACTUAL cathedral/sector executable.
 // Opt-in and excluded from normal gameplay to avoid per-frame disk writes.
 const bool fpsBenchmark=autoBenchmarkSeconds>0 || [](){const char* e=std::getenv("RETRO_FPS_BENCHMARK");return e&&std::strcmp(e,"1")==0;}();
+BenchmarkFrameTimes benchmarkTimes;
+if(fpsBenchmark)benchmarkTimes.start();
 std::ofstream fpsCsv;
 if(fpsBenchmark){fpsCsv.open("retro_fps_sector_fps.csv",std::ios::trunc);
  reportBenchmarkContext("interactive",pitch);
@@ -9149,6 +9183,7 @@ if(fpsBenchmark){
  const Uint64 swapDone=SDL_GetPerformanceCounter();
  fpsSwapTotalMs+=1000.*double(swapDone-fpsSwapBegin)/fpsCounterHz;
  const double frameMs=1000.*double(swapDone-fpsPrevious)/fpsCounterHz;
+ benchmarkTimes.add(frameMs);
  fpsTotalMs+=frameMs;fpsMaxMs=std::max(fpsMaxMs,frameMs);
  if(frameMs>33.333)++fpsSlow33;if(frameMs>50.)++fpsSlow50;
  ++fpsFrames;
@@ -9156,4 +9191,5 @@ if(fpsBenchmark){
 }
 }
 if(fpsBenchmark)flushFpsSample(SDL_GetPerformanceCounter());
+if(fpsBenchmark)benchmarkTimes.report(stderr);
 GLuint ids[]={art.cathedralFloor,art.cathedralFloorAlt,art.basalt,art.metal,art.wall,art.floor,art.ceiling,art.enemy,art.health,art.ammo,art.weapon,art.heavy,art.runner,art.weapon2,art.wallAlt,art.floorAlt,art.ceilingAlt,art.barrel,art.key,art.switchPanel,art.cache,art.prop,art.enemyBack,art.enemySide,art.enemyWalk,art.enemyAttack,art.ornament,art.spire,art.crystal,art.arch};glDeleteTextures(30,ids);sound.close();SDL_GL_DestroyContext(ctx);SDL_DestroyWindow(win);SDL_Quit();return 0;}
