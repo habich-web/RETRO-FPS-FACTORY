@@ -11,7 +11,6 @@ def main():
     if manual and not manual.isdecimal(): raise ValueError("Invalid issue number")
     existing = json.loads(gh("repos/" + repo + "/pulls?state=all&per_page=100"))
     owner = repo.split("/")[0]
-    allowed_scope = ", ".join(sorted(ALLOWED))
     if manual:
         candidates = [json.loads(gh("repos/" + repo + "/issues/" + manual))]
     else:
@@ -47,7 +46,7 @@ def main():
     number = str(issue["number"])
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-            out.write("issue_number=" + number + "\\n")
+            out.write("issue_number=" + number + "\n")
     labels = {x["name"] for x in issue["labels"]}
     body = issue.get("body") or ""
     if not os.environ.get("GEMINI_API_KEY"): raise ValueError("Gemini secret unavailable")
