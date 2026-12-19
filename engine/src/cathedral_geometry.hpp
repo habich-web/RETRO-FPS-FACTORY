@@ -1,8 +1,46 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <array>
+#include <vector>
 // Shared, deterministic Gothic vault profile for mesh, supports and lamps.
 namespace cathedral {
+// Renderer-only door ownership index, rebuilt from live topology once per frame.
+// Retain the first geometrically valid door in source order; remember any
+// additional Gothic neighbor for the corridor's threshold material.
+template<class Door> struct RenderDoorMatch {
+ const Door* first=nullptr;
+ int neighbor=-1;
+ bool gothicNeighbor=false;
+};
+template<class World,class Doors,class Gothic>
+auto renderDoorIndex(const World& world,const Doors& doors,Gothic gothic){
+ using Match=RenderDoorMatch<typename Doors::value_type>;
+ std::vector<std::vector<Match>> index(world.rooms.size());
+ for(std::size_t i=0;i<world.rooms.size();++i)index[i].resize(world.rooms[i].walls.size());
+ const auto distance2=[](auto a,auto b){const auto d=a-b;return d.x*d.x+d.y*d.y;};
+ const auto close=[&](auto a,auto b){
+  return std::isfinite(a.x)&&std::isfinite(a.y)&&std::isfinite(b.x)&&std::isfinite(b.y)&&distance2(a,b)<=.04*.04;
+ };
+ const auto validRoom=[&](int i){return i>=0&&static_cast<std::size_t>(i)<world.rooms.size();};
+ for(const auto& door:doors){
+  if(!validRoom(door.room)||!validRoom(door.otherRoom)||door.room==door.otherRoom||door.wall<0||door.otherWall<0)continue;
+  const auto& a=world.rooms[door.room];const auto& b=world.rooms[door.otherRoom];
+  if(static_cast<std::size_t>(door.wall)>=a.walls.size()||static_cast<std::size_t>(door.otherWall)>=b.walls.size())continue;
+  const auto& av=a.walls[door.wall];const auto& bv=b.walls[door.otherWall];
+  const double al=distance2(av.a,av.b),bl=distance2(bv.a,bv.b);
+  if(!std::isfinite(al)||!std::isfinite(bl)||al<1e-8||bl<1e-8)continue;
+  if(!((close(av.a,bv.a)&&close(av.b,bv.b))||(close(av.a,bv.b)&&close(av.b,bv.a))))continue;
+  auto add=[&](int room,int wall,int other){
+   auto& m=index[room][wall];
+   if(!m.first){m.first=&door;m.neighbor=other;}
+   const auto& neighbor=world.rooms[other];
+   m.gothicNeighbor=m.gothicNeighbor||(!neighbor.outdoor&&gothic(neighbor.kind));
+  };
+  add(door.room,door.wall,door.otherRoom);add(door.otherRoom,door.otherWall,door.room);
+ }
+ return index;
+}
 // Positive overlap is required at a bearing; mere contact can crack with
 // floating-point transforms. Shared by construction and continuity checks.
 inline constexpr double bearingInset=.10;
@@ -113,23 +151,61 @@ inline double station(const Bays& layout,int i) noexcept {
 }
 struct Profile {
  double spring, rise;
- double elevation(double u,double v) const noexcept {
-  // v2.59.227: POINTED GOTHIC NAVE, not a rounded square dome.
-  // The transverse section consists of two steep arch halves meeting at
-  // a sharp central ridge. The longitudinal end caps descend smoothly to
-  // the springline; all four boundaries stay sealed to the room walls.
-  // The previous radial profile had a broad, almost flat-looking crown.
-  // Reject invalid coordinates rather than forwarding NaN into roof vertices.
-  if (!std::isfinite(u) || !std::isfinite(v) || !std::isfinite(spring) || !std::isfinite(rise))
-   return 0.0;
+ // Cached factors preserve the original multiplication order. A boundary
+ // is represented explicitly so the springline remains exactly sealed.
+ struct Sample { double pointed=0.,endCap=0.; bool valid=false,boundary=false; };
+ static Sample sample(double u,double v) noexcept {
+  if(!std::isfinite(u)||!std::isfinite(v))return {};
   const double across=std::clamp(std::abs(u),0.0,1.0);
   const double along=std::clamp(std::abs(v),0.0,1.0);
-  if (across==1.0 || along==1.0 || rise==0.0) return spring;
+  if(across==1.0||along==1.0)return {0.,0.,true,true};
   const double pointed=across==0.0?1.0:std::pow(1.0-across,.72);
   const double a2=along*along;
   const double endCap=along==0.0?1.0:std::pow(std::max(0.0,1.0-a2*a2*a2),.55);
-  return spring+rise*pointed*endCap;
+  return {pointed,endCap,true,false};
  }
+ double elevation(const Sample& value) const noexcept {
+  if(!value.valid||!std::isfinite(spring)||!std::isfinite(rise))return 0.;
+  if(value.boundary||rise==0.)return spring;
+  return spring+rise*value.pointed*value.endCap;
+ }
+ double elevation(double u,double v) const noexcept {
+  // Retain exact invalid-input and flat-profile behavior outside the lattice.
+  if(!std::isfinite(u)||!std::isfinite(v)||!std::isfinite(spring)||!std::isfinite(rise))return 0.;
+  if(rise==0.)return spring;
+  return elevation(sample(u,v));
+ }
+};
+// The regular sector canopy uses a fixed normalized tessellation in every
+// chamber. Cache only invariant profile factors and tint inputs, not room
+// heights, lighting, world coordinates, or ownership.
+template<int Segments> struct CanopyLattice {
+ static_assert(Segments>0);
+ struct Cell { Profile::Sample left,right,bottom,top; double cyan,amber; float grain,edgeShade; };
+ std::array<double,Segments+1> axis{};
+ std::array<Profile::Sample,(Segments+1)*(Segments+1)> vertices{};
+ std::array<Cell,Segments*Segments> panels{};
+ CanopyLattice(){
+  for(int i=0;i<=Segments;++i)axis[i]=-1.+2.*i/Segments;
+  for(int y=0;y<=Segments;++y)for(int x=0;x<=Segments;++x)
+   vertices[y*(Segments+1)+x]=Profile::sample(axis[x],axis[y]);
+  for(int y=0;y<Segments;++y)for(int x=0;x<Segments;++x){
+   const double mx=(axis[x]+axis[x+1])*.5,my=(axis[y]+axis[y+1])*.5;
+   const int stoneId=(x/2)*73856093 ^ (y/2)*19349663;
+   panels[y*Segments+x]={
+    Profile::sample(std::max(-1.,mx-.04),my),
+    Profile::sample(std::min(1.,mx+.04),my),
+    Profile::sample(mx,std::max(-1.,my-.04)),
+    Profile::sample(mx,std::min(1.,my+.04)),
+    std::max(0.,1.-std::hypot(mx+.48,my-.38)*1.25),
+    std::max(0.,1.-std::hypot(mx-.55,my+.38)*1.25),
+    float((stoneId & 15)-7)*.0022f,
+    std::clamp(float(.78+.22*(1.-std::max(std::abs(mx),std::abs(my)))),.78f,1.f)
+   };
+  }
+ }
+ const Profile::Sample& vertex(int x,int y) const noexcept {return vertices[y*(Segments+1)+x];}
+ const Cell& cell(int x,int y) const noexcept {return panels[y*Segments+x];}
 };
 inline Profile profile(double ceiling,double floor) noexcept {
  // Non-finite room bounds must not produce invalid roof vertices.
