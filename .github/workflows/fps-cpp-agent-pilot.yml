@@ -1,5 +1,7 @@
 name: FPS C++ Gemini agent pilot (event-driven, review-only)
 on:
+  schedule:
+    - cron: '*/5 * * * *'
   pull_request:
     types: [closed]
   workflow_dispatch:
@@ -17,7 +19,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   propose:
-    if: github.ref == 'refs/heads/main' && ((github.event_name == 'pull_request' && github.actor == github.repository_owner && github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main') || (github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner))
+    if: github.ref == 'refs/heads/main' && ((github.event_name == 'pull_request' && github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'workflow_dispatch' && github.actor == github.repository) || github.event_name == 'schedule')
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
