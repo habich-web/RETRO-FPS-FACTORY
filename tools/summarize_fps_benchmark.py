@@ -41,6 +41,13 @@ def summarize(path):
                 if values[key]<0: raise ValueError('negative extended maximum')
             if values['frames_over_50ms']>values['frames_over_33ms'] or values['frames_over_33ms']>count:
                 raise ValueError('slow-frame counts exceed sample frame count')
+            if values['average_frame_ms']<=0 or values['max_frame_ms']<values['average_frame_ms']:
+                raise ValueError('invalid average or maximum frame time')
+            if values['max_render_submit_ms']<values['average_render_submit_ms']:
+                raise ValueError('maximum render-submit time is below its average')
+            for key in ('max_gl_submissions','max_architectural_primitives'):
+                if not values[key].is_integer():
+                    raise ValueError('maximum renderer counts must be integers')
         n=int(count); elapsed+=seconds; frames+=n; sample_fps.append(values['average_fps'])
         submit_total+=values['average_render_submit_ms']*n
         swap_total+=values['average_swap_wait_ms']*n
