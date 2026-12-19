@@ -6,6 +6,14 @@
 
 static void check(bool value){if(!value)std::abort();}
 int main(){
+ sector::World tiny;
+ tiny.rooms.resize(2);
+ tiny.rooms[0].kind=72;
+ tiny.rooms[0].walls.push_back({{0,0},{0,0},1});
+ tiny.rooms[1].walls.push_back({{0,0},{0,.02},0});
+ check(!cathedral::thresholdMasonry(tiny,{},1));
+ tiny.rooms[0].walls[0].b={0,.02};
+ check(cathedral::thresholdMasonry(tiny,{},1));
  const auto small=cathedral::atmosphere(10,10,8,0);
  const auto large=cathedral::atmosphere(60,80,30,0);
  const auto invalid=cathedral::atmosphere(std::numeric_limits<double>::quiet_NaN(),-1,0,0);
