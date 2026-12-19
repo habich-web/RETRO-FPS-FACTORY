@@ -1104,6 +1104,7 @@ bool cachedWallArraysEnabled(){
  return enabled;
 }
 std::uint64_t cachedWallArrayBatches=0;
+std::uint64_t cachedWallArrayVertices=0;
 bool trySubmitCachedWallArray(const std::vector<WallMeshVertex>& mesh){
  // Never replace audited vertex emission or the reference path. These
  // compatibility-profile client arrays require no GPU resource lifetime.
@@ -1129,6 +1130,7 @@ bool trySubmitCachedWallArray(const std::vector<WallMeshVertex>& mesh){
  ++frameRenderCounters.submissions;
  if(submittingArchitecture())frameRenderCounters.architecturalPrimitives+=mesh.size()/4;
  ++cachedWallArrayBatches;
+ cachedWallArrayVertices+=mesh.size();
  return true;
 }
 // END_CACHED_WALL_ARRAY_SUBMISSION
@@ -8702,10 +8704,12 @@ if(regressionFrames>0){
   frameRenderCounters={};
   const Uint64 start=SDL_GetPerformanceCounter();
   const auto arraysBefore=cachedWallArrayBatches;
+  const auto verticesBefore=cachedWallArrayVertices;
   render(game,sweepPitch,eye,width,height,art,settings,0.,0.);
   if(cathedralSweep && frame>=0 && frame%(regressionFrames/4)==0){
-   if(cachedWallArraysEnabled())std::fprintf(stderr,"CACHED_WALL_ARRAY_CAPTURE: frame=%d batches=%llu\n",
-    frame,static_cast<unsigned long long>(cachedWallArrayBatches-arraysBefore));
+   if(cachedWallArraysEnabled())std::fprintf(stderr,"CACHED_WALL_ARRAY_CAPTURE: frame=%d batches=%llu vertices=%llu\n",
+    frame,static_cast<unsigned long long>(cachedWallArrayBatches-arraysBefore),
+    static_cast<unsigned long long>(cachedWallArrayVertices-verticesBefore));
    // The paired renders are outside the measured workload. Do not mix readback
    // latency or a second scene into the frame timing or submission counts.
    const auto saveView=[&](const char* suffix){
