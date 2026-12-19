@@ -70,11 +70,11 @@ def main():
     subprocess.run(["git","add","--",*sorted(ALLOWED)],check=True)
     subprocess.run(["git","commit","-m","fix: bounded C++ pilot for issue #" + number],check=True)
     subprocess.run(["git","push","origin","HEAD:refs/heads/" + branch],check=True)
-    prbody = "Addresses #" + number + ". Bounded C++ pilot; only the allowlisted source and test files changed. Windows verification is dispatched on this branch. Review and required checks remain mandatory."
+    prbody = "Addresses #" + number + ". Bounded C++ pilot; only the allowlisted source and test files changed. Windows build and CTest are required pull-request checks. Review and required checks remain mandatory."
     pr = json.loads(subprocess.check_output(["gh","api","--method","POST","repos/" + repo + "/pulls",
         "-f","title=FPS C++ pilot: issue #" + number,"-f","head=" + branch,"-f","base=main","-f","body=" + prbody],text=True))
     print("Created review-only PR: " + pr["html_url"])
-    subprocess.run(["gh","workflow","run","windows.yml","--ref",branch],check=True)
+    print("Windows build and CTest will run from the pull_request event; no duplicate dispatch.")
 if __name__ == "__main__":
     try: main()
     except Exception as exc:
