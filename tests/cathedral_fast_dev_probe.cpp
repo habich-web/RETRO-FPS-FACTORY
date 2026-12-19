@@ -41,6 +41,13 @@ void v(sector::V p,double z){
   check(textured&&texture==17,"canopy must use stone atlas with texturing enabled");vertices.push_back({p.x,p.y,z,tu,tv});
  }
 }
+// The recording probe has no live diagnostic overlays. Exercise normal replay.
+constexpr bool referenceDraw=false;
+struct ProbeAuditState { bool enabled=false; };
+ProbeAuditState architectureTrace(){return {};}
+ProbeAuditState primitiveAudit(){return {};}
+int activeGeometryProbe(){return 0;}
+int surfaceOwnerProbe(){return 0;}
 // WALL_LIGHTING
 // CPU probe verifies the exact immediate-mode/reference and cached vertex
 // streams. The optional GPU submission itself is covered by the separate
