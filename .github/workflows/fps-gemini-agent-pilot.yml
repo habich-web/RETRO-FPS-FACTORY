@@ -1,7 +1,7 @@
 name: FPS Gemini agent pilot (manual, one approved issue)
 on:
   schedule:
-    - cron: '*/5 * * * *'
+    - cron: '19 * * * *'
   workflow_dispatch:
     inputs:
       issue_number:
