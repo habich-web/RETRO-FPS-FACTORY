@@ -1,7 +1,7 @@
 import csv, json, subprocess, sys, tempfile, unittest
 from pathlib import Path
 from summarize_fps_benchmark import summarize
-FIELDS=['elapsed_s','frames','average_fps','average_render_submit_ms','average_swap_wait_ms']
+FIELDS=['elapsed_s','frames','average_fps','average_frame_ms','max_frame_ms','frames_over_33ms','frames_over_50ms','average_render_submit_ms','average_swap_wait_ms','max_render_submit_ms','average_gl_submissions','max_gl_submissions','average_architectural_primitives','max_architectural_primitives']
 class FpsSummaryTests(unittest.TestCase):
  def write_csv(self,rows):
   tmp=tempfile.TemporaryDirectory(); path=Path(tmp.name)/'fps.csv'
@@ -9,7 +9,7 @@ class FpsSummaryTests(unittest.TestCase):
    writer=csv.DictWriter(stream,fieldnames=FIELDS); writer.writeheader(); writer.writerows(rows)
   return tmp,path
  def rows(self):
-  return [dict(elapsed_s=5,frames=300,average_fps=60-i,average_render_submit_ms=1+i,average_swap_wait_ms=2) for i in range(5)]
+  return [dict(elapsed_s=5,frames=300,average_fps=60-i,average_frame_ms=16+i,max_frame_ms=24+i,frames_over_33ms=i,frames_over_50ms=0,average_render_submit_ms=1+i,average_swap_wait_ms=2,max_render_submit_ms=3+i,average_gl_submissions=100+i,max_gl_submissions=120+i,average_architectural_primitives=500+i,max_architectural_primitives=600+i) for i in range(5)]
  def test_summary_uses_recorded_fields_and_weighted_average(self):
   tmp,path=self.write_csv(self.rows())
   with tmp: result=summarize(path)
@@ -17,7 +17,7 @@ class FpsSummaryTests(unittest.TestCase):
   self.assertEqual(result['frames'],1500)
   self.assertEqual(result['average_render_submit_ms'],3)
   self.assertIsNone(result['one_percent_low_fps'])
-  self.assertIsNone(result['max_frame_ms'])
+  self.assertEqual(result['max_frame_ms'],28)\n  self.assertEqual(result['frames_over_33ms'],10)\n  self.assertEqual(result['frames_over_50ms'],0)\n  self.assertEqual(result['max_render_submit_ms'],7)\n  self.assertEqual(result['average_gl_submissions_per_frame'],102)\n  self.assertEqual(result['max_gl_submissions_per_frame'],124)\n  self.assertEqual(result['average_architectural_primitives_per_frame'],502)\n  self.assertEqual(result['max_architectural_primitives_per_frame'],604)
  def test_cli_writes_parseable_json_file(self):
   tmp,path=self.write_csv(self.rows())
   with tmp:
@@ -25,6 +25,11 @@ class FpsSummaryTests(unittest.TestCase):
    run=subprocess.run([sys.executable,str(Path(__file__).resolve().parents[1]/'tools'/'summarize_fps_benchmark.py'),str(path),'--json-output',str(output)],capture_output=True,text=True,check=True)
    self.assertEqual(json.loads(output.read_text(encoding='utf-8')),json.loads(run.stdout))
    self.assertEqual(output.read_text(encoding='utf-8')[-1], '\n')
+ def test_rejects_inconsistent_slow_frame_counts(self):
+  rows=self.rows(); rows[0]['frames_over_50ms']=2; rows[0]['frames_over_33ms']=1
+  tmp,path=self.write_csv(rows)
+  with tmp:
+   with self.assertRaisesRegex(ValueError,'slow-frame counts'): summarize(path)
  def test_rejects_negative_renderer_timing(self):
   rows=self.rows(); rows[0]['average_swap_wait_ms']=-1; tmp,path=self.write_csv(rows)
   with tmp:
