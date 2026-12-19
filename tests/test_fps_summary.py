@@ -27,6 +27,15 @@ class FpsSummaryTests(unittest.TestCase):
   self.assertEqual(result['max_gl_submissions_per_frame'],124)
   self.assertEqual(result['average_architectural_primitives_per_frame'],502)
   self.assertEqual(result['max_architectural_primitives_per_frame'],604)
+ def test_unequal_windows_sum_events_but_weight_frame_averages(self):
+  rows=self.rows()
+  rows[-1].update(frames=150,average_fps=30,frames_over_33ms=8,frames_over_50ms=3,max_frame_ms=65)
+  tmp,path=self.write_csv(rows)
+  with tmp: result=summarize(path)
+  self.assertEqual(result['frames_over_33ms'],14)
+  self.assertEqual(result['frames_over_50ms'],3)
+  self.assertEqual(result['average_render_submit_ms'],2.778)
+  self.assertEqual(result['average_gl_submissions_per_frame'],101.778)
  def test_cli_writes_parseable_json_file(self):
   tmp,path=self.write_csv(self.rows())
   with tmp:
