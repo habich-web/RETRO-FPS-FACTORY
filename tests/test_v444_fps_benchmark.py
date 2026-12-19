@@ -15,4 +15,11 @@ class Benchmark(unittest.TestCase):
   b=(R/'tools/commands/BENCHMARK_FPS.bat').read_text()
   self.assertIn('retro_fps_sector_demo.exe',b)
   self.assertIn('RETRO_FPS_BENCHMARK=1',b)
+ def test_unattended_benchmark_clears_diagnostic_overrides(self):
+  b=(R/'tools/commands/AUTO_BENCHMARK_FPS.bat').read_text()
+  for name in ('RETRO_FPS_PORTAL_AUDIT','RETRO_FPS_PORTAL_STEP_AUDIT',
+               'RETRO_FPS_PRIMITIVE_AUDIT','RETRO_FPS_WALL_AUDIT',
+               'RETRO_FPS_ISOLATE_PASS','RETRO_FPS_CEILING_ROOM'):
+   self.assertIn(f'set "{name}="',b)
+  self.assertIn('RETRO_FPS_BENCHMARK=1',b)
  def test_version(self):self.assertRegex((R/'VERSION').read_text().strip(),r'^2\.\d+\.\d+$')
