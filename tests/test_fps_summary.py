@@ -1,4 +1,4 @@
-import csv, tempfile, unittest
+import csv, json, subprocess, sys, tempfile, unittest
 from pathlib import Path
 from summarize_fps_benchmark import summarize
 FIELDS=['elapsed_s','frames','average_fps','average_render_submit_ms','average_swap_wait_ms']
@@ -18,6 +18,13 @@ class FpsSummaryTests(unittest.TestCase):
   self.assertEqual(result['average_render_submit_ms'],3)
   self.assertIsNone(result['one_percent_low_fps'])
   self.assertIsNone(result['max_frame_ms'])
+ def test_cli_writes_parseable_json_file(self):
+  tmp,path=self.write_csv(self.rows())
+  with tmp:
+   output=path.with_name('summary.json')
+   run=subprocess.run([sys.executable,str(Path(__file__).resolve().parents[1]/'tools'/'summarize_fps_benchmark.py'),str(path),'--json-output',str(output)],capture_output=True,text=True,check=True)
+   self.assertEqual(json.loads(output.read_text(encoding='utf-8')),json.loads(run.stdout))
+   self.assertEqual(output.read_text(encoding='utf-8')[-1], '\n')
  def test_rejects_negative_renderer_timing(self):
   rows=self.rows(); rows[0]['average_swap_wait_ms']=-1; tmp,path=self.write_csv(rows)
   with tmp:
