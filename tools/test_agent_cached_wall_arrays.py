@@ -106,5 +106,23 @@ int main(int argc,char**){
         self.assertIn('Experimental cached wall array path was not exercised',sweep)
         self.assertIn("event != 'baseline_capture'",sweep)
 
+    def test_capture_vertex_evidence(self):
+        import ast
+        source=(ROOT/'tools/cathedral_sweep.py').read_text(encoding='utf-8')
+        node=next(n for n in ast.parse(source).body
+                  if isinstance(n,ast.FunctionDef) and n.name=='validate_wall_array_capture')
+        namespace={}
+        exec(compile(ast.Module(body=[node],type_ignores=[]),'<validator>','exec'),namespace)
+        validate=namespace['validate_wall_array_capture']
+        prefix=b'CACHED_WALL_ARRAY_SWEEP: batches=2\n'
+        valid=b'CACHED_WALL_ARRAY_CAPTURE: frame=0 batches=2 vertices=8\n'
+        validate(prefix+valid,[0])
+        for bad in (b'',valid.replace(b'vertices=8',b'vertices=4'),
+                    valid.replace(b'vertices=8',b'vertices=9'),
+                    valid.replace(b'batches=2',b'batches=0'),
+                    valid.replace(b'frame=0',b'frame=1'),valid+valid):
+            with self.assertRaises(ValueError):
+                validate(prefix+bad,[0])
+
 if __name__=='__main__':
     unittest.main()
