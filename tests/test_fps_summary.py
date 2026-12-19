@@ -16,6 +16,8 @@ class FpsSummaryTests(unittest.TestCase):
   self.assertEqual(result['weighted_average_fps'],60)
   self.assertEqual(result['frames'],1500)
   self.assertEqual(result['average_render_submit_ms'],3)
+  self.assertEqual(result['average_frame_ms'],18)
+  self.assertEqual(result['average_swap_wait_ms'],2)
   self.assertIsNone(result['one_percent_low_fps'])
   self.assertEqual(result['max_frame_ms'],28)
   self.assertEqual(result['frames_over_33ms'],10)
@@ -63,6 +65,11 @@ class FpsSummaryTests(unittest.TestCase):
   tmp,path=self.write_csv(rows)
   with tmp:
    with self.assertRaisesRegex(ValueError,'maximum frame time'): summarize(path)
+ def test_rejects_negative_slow_frame_count(self):
+  rows=self.rows(); rows[0]['frames_over_33ms']=-1
+  tmp,path=self.write_csv(rows)
+  with tmp:
+   with self.assertRaisesRegex(ValueError,'invalid extended renderer metric'): summarize(path)
  def test_rejects_fractional_maximum_submission_count(self):
   rows=self.rows(); rows[0]['max_gl_submissions']=120.5
   tmp,path=self.write_csv(rows)
