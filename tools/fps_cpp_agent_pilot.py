@@ -10,6 +10,9 @@ def main():
     manual = os.environ.get("ISSUE_NUMBER", "").strip()
     if manual and not manual.isdecimal(): raise ValueError("Invalid issue number")
     existing = json.loads(gh("repos/" + repo + "/pulls?state=all&per_page=100"))
+    if any(p["state"] == "open" and p["head"]["ref"].startswith("fps-cpp-agent/issue-") for p in existing):
+        print("A C++ agent PR is awaiting review; pausing the queue.")
+        return
     owner = repo.split("/")[0]
     if manual:
         candidates = [json.loads(gh("repos/" + repo + "/issues/" + manual))]
