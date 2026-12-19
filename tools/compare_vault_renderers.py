@@ -13,6 +13,10 @@ def main():
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     exe = args.exe.resolve()
+    # The sector demo is a separate CMake target and does not implement this switch.
+    # Fail closed until the active renderer exposes independently verified path evidence.
+    if exe.stem.lower() == "retro_fps_sector_demo":
+        parser.error("Sector demo does not implement RETRO_FPS_INDEXED_VAULT; A/B evidence would be invalid")
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     sweep = Path(__file__).with_name("cathedral_sweep.py").resolve()
