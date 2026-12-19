@@ -21,7 +21,7 @@ jobs:
       - name: Cache SDL3 FetchContent sources and build tree
         uses: actions/cache@v4
         with:
-          path: build/_deps
+          path: build/_deps/SDL3-src
           key: windows-cmake-fetchcontent-${{ runner.os }}-${{ hashFiles('CMakeLists.txt') }}-v1
           restore-keys: |
             windows-cmake-fetchcontent-${{ runner.os }}-
