@@ -9,6 +9,17 @@ import sys
 from pathlib import Path
 
 
+def validate_wall_array_capture(stderr, indices):
+    import re
+    match = re.search(rb'CACHED_WALL_ARRAY_SWEEP: batches=(\d+)', stderr)
+    captures = [(int(frame), int(batches), int(vertices)) for frame, batches, vertices in
+                re.findall(rb'CACHED_WALL_ARRAY_CAPTURE: frame=(\d+) batches=(\d+) vertices=(\d+)', stderr)]
+    if (not match or int(match[1]) <= 0 or
+            [frame for frame, _, _ in captures] != list(indices) or
+            any(batches <= 0 or vertices < 4*batches or vertices % 4 for _, batches, vertices in captures)):
+        raise ValueError('Experimental cached wall array path was not exercised')
+
+
 def crop(path):
     data = path.read_bytes()
     offset = struct.unpack_from('<I', data, 10)[0]
@@ -85,14 +96,7 @@ def main(exe, folder, quick=False):
         print(run.stderr.decode(errors='replace'), flush=True)
         run.check_returncode()
         if array_candidate:
-            import re
-            match = re.search(rb'CACHED_WALL_ARRAY_SWEEP: batches=(\d+)', run.stderr)
-            captures = [(int(frame), int(batches), int(vertices)) for frame, batches, vertices in
-                        re.findall(rb'CACHED_WALL_ARRAY_CAPTURE: frame=(\d+) batches=(\d+) vertices=(\d+)', run.stderr)]
-            if (not match or int(match[1]) <= 0 or
-                    [frame for frame, _, _ in captures] != list(indices) or
-                    any(batches <= 0 or vertices < 4*batches or vertices % 4 for _, batches, vertices in captures)):
-                raise ValueError('Experimental cached wall array path was not exercised')
+            validate_wall_array_capture(run.stderr, indices)
         with path.open() as stream:
             rows = list(csv.DictReader(stream))
         if [int(r['frame']) for r in rows] != [i for i in range(frames) if i not in indices]:
