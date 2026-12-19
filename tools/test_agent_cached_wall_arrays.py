@@ -51,7 +51,7 @@ void glVertexPointer(int count,int type,int stride,const void* ptr){assert(count
 void glTexCoordPointer(int count,int type,int stride,const void* ptr){assert(count==2&&type==GL_DOUBLE);uvs={static_cast<const unsigned char*>(ptr),stride};}
 void glColorPointer(int count,int type,int stride,const void* ptr){assert(count==3&&type==GL_FLOAT);colors={static_cast<const unsigned char*>(ptr),stride};}
 void glDrawArrays(int mode,int start,int count){
- assert(mode==GL_QUADS&&start==0&&count==4);
+ assert(mode==GL_QUADS&&start==0&&(count==4||count==12));
  for(int i=0;i<count;++i){
   std::array<double,3> pos;std::memcpy(pos.data(),positions.ptr+i*positions.stride,sizeof pos);
   std::array<double,2> uv;std::memcpy(uv.data(),uvs.ptr+i*uvs.stride,sizeof uv);
@@ -85,6 +85,13 @@ int main(int argc,char**){
  assert(!trySubmitCachedWallArray({}));mesh.pop_back();assert(!trySubmitCachedWallArray(mesh));
  assert(draws==2&&pushes==2&&pops==2);
  assert(cachedWallArrayVertices==8);
+ mesh.clear();
+ for(int i=0;i<12;++i)mesh.emplace_back(sector::V{double(i+1),double(i+2)},i+3.,i+.25,i+.5,std::array<float,3>{float(i)*.125f,.5f,.75f});
+ architecture=true;assert(trySubmitCachedWallArray(mesh));
+ assert(draws==3&&pushes==3&&pops==3&&enables==9);
+ assert(cachedWallArrayVertices==20&&cachedWallArrayBatches==3);
+ assert(frameRenderCounters.submissions==3&&frameRenderCounters.architecturalPrimitives==4);
+ assert(lastColor[0]==1.375f&&lastUV[0]==11.25&&lastUV[1]==11.5);
 }
 """
         import os
