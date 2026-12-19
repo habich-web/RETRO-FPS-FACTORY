@@ -33,6 +33,26 @@ class FpsSummaryTests(unittest.TestCase):
    self.assertEqual(json.loads(output.read_text(encoding='utf-8')),json.loads(run.stdout))
    self.assertEqual(output.read_text(encoding='utf-8')[-1], '
 ')
+ def test_legacy_csv_remains_supported(self):
+  legacy_fields=['elapsed_s','frames','average_fps','average_render_submit_ms','average_swap_wait_ms']
+  tmp=tempfile.TemporaryDirectory(); path=Path(tmp.name)/'legacy.csv'
+  with path.open('w',newline='',encoding='utf-8') as stream:
+   writer=csv.DictWriter(stream,fieldnames=legacy_fields); writer.writeheader()
+   writer.writerows([dict(elapsed_s=5,frames=300,average_fps=60,average_render_submit_ms=1,average_swap_wait_ms=2) for _ in range(5)])
+  with tmp:
+   result=summarize(path)
+   self.assertEqual(result['weighted_average_fps'],60)
+   self.assertIsNone(result['average_frame_ms'])
+   self.assertIsNone(result['max_frame_ms'])
+ def test_rejects_partial_extended_schema(self):
+  rows=self.rows()
+  tmp=tempfile.TemporaryDirectory(); path=Path(tmp.name)/'partial.csv'
+  partial_fields=FIELDS[:-1]
+  with path.open('w',newline='',encoding='utf-8') as stream:
+   writer=csv.DictWriter(stream,fieldnames=partial_fields); writer.writeheader()
+   writer.writerows([{key:row[key] for key in partial_fields} for row in rows])
+  with tmp:
+   with self.assertRaisesRegex(ValueError,'incomplete extended renderer metrics'): summarize(path)
  def test_rejects_inconsistent_slow_frame_counts(self):
   rows=self.rows(); rows[0]['frames_over_50ms']=2; rows[0]['frames_over_33ms']=1
   tmp,path=self.write_csv(rows)
