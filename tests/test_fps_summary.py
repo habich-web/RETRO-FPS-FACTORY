@@ -17,14 +17,22 @@ class FpsSummaryTests(unittest.TestCase):
   self.assertEqual(result['frames'],1500)
   self.assertEqual(result['average_render_submit_ms'],3)
   self.assertIsNone(result['one_percent_low_fps'])
-  self.assertEqual(result['max_frame_ms'],28)\n  self.assertEqual(result['frames_over_33ms'],10)\n  self.assertEqual(result['frames_over_50ms'],0)\n  self.assertEqual(result['max_render_submit_ms'],7)\n  self.assertEqual(result['average_gl_submissions_per_frame'],102)\n  self.assertEqual(result['max_gl_submissions_per_frame'],124)\n  self.assertEqual(result['average_architectural_primitives_per_frame'],502)\n  self.assertEqual(result['max_architectural_primitives_per_frame'],604)
+  self.assertEqual(result['max_frame_ms'],28)
+  self.assertEqual(result['frames_over_33ms'],10)
+  self.assertEqual(result['frames_over_50ms'],0)
+  self.assertEqual(result['max_render_submit_ms'],7)
+  self.assertEqual(result['average_gl_submissions_per_frame'],102)
+  self.assertEqual(result['max_gl_submissions_per_frame'],124)
+  self.assertEqual(result['average_architectural_primitives_per_frame'],502)
+  self.assertEqual(result['max_architectural_primitives_per_frame'],604)
  def test_cli_writes_parseable_json_file(self):
   tmp,path=self.write_csv(self.rows())
   with tmp:
    output=path.with_name('summary.json')
    run=subprocess.run([sys.executable,str(Path(__file__).resolve().parents[1]/'tools'/'summarize_fps_benchmark.py'),str(path),'--json-output',str(output)],capture_output=True,text=True,check=True)
    self.assertEqual(json.loads(output.read_text(encoding='utf-8')),json.loads(run.stdout))
-   self.assertEqual(output.read_text(encoding='utf-8')[-1], '\n')
+   self.assertEqual(output.read_text(encoding='utf-8')[-1], '
+')
  def test_rejects_inconsistent_slow_frame_counts(self):
   rows=self.rows(); rows[0]['frames_over_50ms']=2; rows[0]['frames_over_33ms']=1
   tmp,path=self.write_csv(rows)
