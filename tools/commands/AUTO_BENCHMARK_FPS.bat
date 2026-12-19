@@ -30,6 +30,13 @@ if not exist "retro_fps_sector_fps.csv" (popd & echo ERROR: Benchmark did not pr
 copy /Y "retro_fps_sector_fps.csv" "..\..\reports\retro_fps_sector_fps.csv" >nul
 if errorlevel 1 (popd & echo ERROR: Could not copy benchmark results. & exit /b 1)
 popd
+rem Preserve the actual OpenGL device, drawable resolution and swap interval in a small handover file.
+findstr /B /C:"FPS_BENCHMARK_DEVICE:" /C:"FPS_BENCHMARK_CONTEXT:" "reports\fps_benchmark_stdout.log" > "reports\fps_device_info.txt"
+if errorlevel 1 (echo ERROR: Benchmark did not report graphics device context. & exit /b 1)
+findstr /C:"FPS_BENCHMARK_DEVICE:" "reports\fps_device_info.txt" >nul
+if errorlevel 1 (echo ERROR: Missing GPU/OpenGL device information. & exit /b 1)
+findstr /C:"FPS_BENCHMARK_CONTEXT:" "reports\fps_device_info.txt" >nul
+if errorlevel 1 (echo ERROR: Missing resolution/VSync context information. & exit /b 1)
 python "tools\verify_auto_fps.py" "reports\retro_fps_sector_fps.csv"
 if errorlevel 1 (echo ERROR: FPS report verification failed. & exit /b 1)
 python "tools\summarize_fps_benchmark.py" "reports\retro_fps_sector_fps.csv" --json-output "reports\fps_summary.json"
