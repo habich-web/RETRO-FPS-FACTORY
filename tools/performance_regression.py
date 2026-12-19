@@ -28,6 +28,10 @@ def validate_report(report):
     for seed, result in report['seeds'].items():
         if not isinstance(seed, str) or not seed.isascii() or not seed.isdecimal() or str(int(seed)) != seed or not 0 <= int(seed) <= 0xffffffff:
             raise ValueError('report seeds must be canonical uint32 values')
+        context = result.get('benchmark_context')
+        if context is not None and (not isinstance(context, dict) or set(context) != {'device', 'context'} or
+                any(not isinstance(value, str) or not value.strip() for value in context.values())):
+            raise ValueError('invalid report benchmark context')
         for metric in METRICS:
             value = result['metrics'][metric]
             if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
@@ -47,7 +51,7 @@ def read_sample(path, seed, frames):
         dimensions.add((int(row['width']), int(row['height'])))
         for key in METRICS:
             value = float(row[key])
-            if not math.isfinite(value) or value < 0:
+            if not math.isfinite(value) or value < 0 or (key == 'frame_ms' and value == 0):
                 raise ValueError(f'invalid {key}')
             values[key].append(value)
     if len(dimensions) != 1 or min(next(iter(dimensions))) <= 0:
@@ -55,15 +59,33 @@ def read_sample(path, seed, frames):
     return {key: statistics.mean(v) for key, v in values.items()}, list(dimensions.pop())
 
 
+def benchmark_context(stderr):
+    """Preserve exactly the once-only metadata from the actual sector binary.
+    Old executables without both markers remain readable but unverified.
+    """
+    prefixes = {'device': 'FPS_BENCHMARK_DEVICE: ', 'context': 'FPS_BENCHMARK_CONTEXT: '}
+    result = {}
+    for key, prefix in prefixes.items():
+        matches = [line[len(prefix):] for line in stderr.splitlines() if line.startswith(prefix)]
+        if len(matches) > 1 or (matches and not matches[0].strip()):
+            raise ValueError(f'invalid benchmark {key} metadata')
+        if matches:
+            result[key] = matches[0]
+    if result and result.keys() != prefixes.keys():
+        raise ValueError('incomplete benchmark context')
+    return result or None
+
+
 def collect(exe, seeds, frames, repeats, timeout):
     results = {}
     viewport = None
     for seed in seeds:
         samples = []
+        contexts = []
         for repeat in range(repeats):
             with tempfile.TemporaryDirectory(prefix='rff_perf_') as directory:
                 target = Path(directory) / 'frames.csv'
-                subprocess.run([str(exe), '--seed', str(seed), '--regression-frames', str(frames),
+                process = subprocess.run([str(exe), '--seed', str(seed), '--regression-frames', str(frames),
                                 '--regression-csv', str(target)], cwd=exe.parent,
                                check=True, timeout=timeout, capture_output=True, text=True)
                 sample, size = read_sample(target, seed, frames)
@@ -71,7 +93,10 @@ def collect(exe, seeds, frames, repeats, timeout):
                     raise ValueError('viewport changed between runs')
                 viewport = size
                 samples.append(sample)
-        results[str(seed)] = {'samples': samples, 'metrics': {
+                contexts.append(benchmark_context(process.stderr))
+        if any(c != contexts[0] for c in contexts):
+            raise ValueError('benchmark context changed between repeats')
+        results[str(seed)] = {'samples': samples, 'benchmark_context': contexts[0], 'metrics': {
             key: statistics.median(s[key] for s in samples) for key in METRICS}}
     return {'schema': 1, 'workload': 'sector-initial-state-yaw-v1', 'frames': frames,
             'warmup_frames': 60, 'repeats': repeats, 'viewport': viewport,
@@ -89,7 +114,14 @@ def compare(old, new, limits):
     if not old['seeds'] or old['seeds'].keys() != new['seeds'].keys():
         raise ValueError('seed sets must match and be nonempty')
     changes = []
+    context_verified = True
     for seed in old['seeds']:
+        a, b = (report['seeds'][seed].get('benchmark_context') for report in (old, new))
+        if a is not None and b is not None and a != b:
+            raise ValueError(f'incompatible benchmark device or camera context for seed {seed}')
+        if (a is None or b is None or 'unknown' in a['device'].lower() or
+                'size_known=1' not in a['context'] or 'swap_known=1' not in a['context']):
+            context_verified = False
         for metric in METRICS:
             before, after = (report['seeds'][seed]['metrics'][metric] for report in (old, new))
             if any(not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0 for v in (before, after)):
@@ -99,6 +131,7 @@ def compare(old, new, limits):
             changes.append(dict(seed=seed, metric=metric, baseline=before, candidate=after,
                                 change_percent=percent, regression=failed))
     return {'passed': not any(c['regression'] for c in changes),
+            'benchmark_context_verified': context_verified,
             'threshold_percent': limits, 'changes': changes}
 
 
