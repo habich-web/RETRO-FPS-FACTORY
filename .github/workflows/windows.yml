@@ -11,6 +11,8 @@ jobs:
       - name: Agent regression tests
         id: agent_tests
         run: python -m unittest discover -s tools -p "test_agent*.py"
+      - name: AGQE generated topology regression tests
+        run: python -m unittest discover -s tests -p "test_agqe_topology.py"
       - name: Verify local launcher architecture gate
         shell: cmd
         run: |

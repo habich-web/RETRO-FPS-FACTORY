@@ -6,9 +6,9 @@ def snapshot(level, exit_pos, seed, revision):
     if type(seed) is not int or not isinstance(revision, str) or not re.fullmatch(r"[a-f0-9]{40}", revision):
         raise ValueError("Invalid evidence identity")
     rows = level.splitlines()
-    if not rows or not rows[0] or any(len(row) != len(rows[0]) or set(row) - {"#", "."} for row in rows):
+    if not rows or not rows[0] or any(len(row) != len(rows[0]) or set(row) - set("#.OWErRsSC") for row in rows):
         raise ValueError("Invalid grid")
-    cells = {(x,y) for y,row in enumerate(rows) for x,tile in enumerate(row) if tile == "."}
+    cells = {(x,y) for y,row in enumerate(rows) for x,tile in enumerate(row) if tile in ".OErRsSC"}
     start, goal = (1,1), tuple(exit_pos)
     if start not in cells or goal not in cells:
         raise ValueError("Invalid endpoints")

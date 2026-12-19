@@ -20,3 +20,15 @@ class AGQETopologyTests(unittest.TestCase):
     def test_invalid(self):
         with self.assertRaises(ValueError):
             snapshot("###\n#.#",(1,1),1,"main")
+
+    def test_architecture_tiles(self):
+        result=snapshot("#########\n#.OrRsSCE\n#########",(8,1),1,"a"*40)
+        self.assertTrue(result["topology"]["goal_reachable"])
+        self.assertEqual(result["topology"]["reachable_count"],8)
+        blocked=snapshot("#####\n#.WE#\n#####",(3,1),1,"a"*40)
+        self.assertFalse(blocked["topology"]["goal_reachable"])
+        with self.assertRaises(ValueError):
+            snapshot("#####\n#.XE#\n#####",(3,1),1,"a"*40)
+
+if __name__=="__main__":
+    unittest.main()
