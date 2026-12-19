@@ -13,7 +13,8 @@ class CachedWallArrays(unittest.TestCase):
         compiler=shutil.which('cl') or shutil.which('g++')
         if not compiler:
             self.skipTest('C++ compiler unavailable')
-        actual=SOURCE[SOURCE.index('struct WallMeshVertex {'):SOURCE.index('using WallMeshKey=')]
+        actual=SOURCE[SOURCE.index('struct WallMeshVertex {'):SOURCE.index('using WallMeshKey=')] + \
+               SOURCE[SOURCE.index('bool cachedWallArraysEnabled(){'):SOURCE.index('// END_CACHED_WALL_ARRAY_SUBMISSION')]
         prefix=r"""
 #include <cassert>
 #include <array>

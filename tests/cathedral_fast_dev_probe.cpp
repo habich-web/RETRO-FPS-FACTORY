@@ -42,6 +42,10 @@ void v(sector::V p,double z){
  }
 }
 // WALL_LIGHTING
+// CPU probe verifies the exact immediate-mode/reference and cached vertex
+// streams. The optional GPU submission itself is covered by the separate
+// production-helper recording-GL regression (test_agent_cached_wall_arrays).
+bool trySubmitCachedWallArray(const std::vector<WallMeshVertex>&){return false;}
 void wallGrid(sector::V a,sector::V b,double lowA,double lowB,double hiA,double hiB,
               const std::vector<double>& wallCuts,const std::vector<double>& heightCuts,
               bool basalt,bool flatWallProbe,bool referenceDraw){
