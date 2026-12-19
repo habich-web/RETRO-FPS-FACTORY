@@ -11,6 +11,8 @@ jobs:
       - name: Agent regression tests
         id: agent_tests
         run: python -m unittest discover -s tools -p "test_agent*.py"
+      - name: AGQE generated topology regression tests
+        run: python -m unittest discover -s tests -p "test_agqe_topology.py"
       - name: Verify local launcher architecture gate
         shell: cmd
         run: |
@@ -38,19 +40,8 @@ jobs:
         env:
           SDL_AUDIO_DRIVER: dummy
         run: python tools/cathedral_sweep.py build/Release/retro_fps_sector_demo.exe evidence ${{ github.event_name == 'workflow_dispatch' && '--full' || '--quick' }}
-      - name: Compare legacy and indexed vault rendering
-        id: vault_ab
-        if: github.event_name == 'workflow_dispatch'
-        env:
-          SDL_AUDIO_DRIVER: dummy
-        run: python tools/compare_vault_renderers.py build/Release/retro_fps_sector_demo.exe vault-ab
-      - name: Upload vault A/B evidence
-        if: always() && github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@v4
-        with:
-          name: vault-renderer-ab
-          path: vault-ab/
-          if-no-files-found: warn
+      - name: Record indexed vault A/B limitation
+        run: echo 'NOT_VERIFIED - sector demo does not contain indexed vault renderer; default activation prohibited'
       - name: Upload cathedral evidence
         uses: actions/upload-artifact@v4
         if: always()
