@@ -1155,6 +1155,7 @@ struct WallVboAllocation {
 class WallVboStorage {
  using Delete=void (APIENTRY *)(GLsizei,const GLuint*);
  std::vector<WallVboAllocation> allocations_;
+ std::vector<std::pair<GLuint,std::vector<WallMeshVertex>>> resident_;
  std::size_t bytes_=0;
 public:
  WallVboStorage()=default;
@@ -1174,7 +1175,7 @@ public:
   const auto del=reinterpret_cast<Delete>(SDL_GL_GetProcAddress("glDeleteBuffers"));
   if(!del)return false;
   for(const auto& entry:allocations_)del(1,&entry.name);
-  allocations_.clear();bytes_=0;return true;
+  allocations_.clear();resident_.clear();bytes_=0;return true;
  }
  GLuint upload(const std::vector<WallMeshVertex>& mesh){
   if(!canReserve(mesh.size()))return 0;
@@ -1221,6 +1222,24 @@ public:
   if(ok){glDrawArrays(GL_QUADS,0,static_cast<GLsizei>(count));ok=glGetError()==GL_NO_ERROR;}
   glPopClientAttrib();bind(0x8892,static_cast<GLuint>(previous));
   return ok;
+ }
+ // Exact content comparison prevents stale reuse even if CPU cache addresses recycle.
+ GLuint findOrUpload(const std::vector<WallMeshVertex>& mesh){
+  for(const auto& item:resident_){
+   if(item.second.size()!=mesh.size())continue;
+   bool equal=true;
+   for(std::size_t i=0;i<mesh.size();++i){
+    if(item.second[i].position!=mesh[i].position||item.second[i].uv!=mesh[i].uv||item.second[i].color!=mesh[i].color){equal=false;break;}
+   }
+   if(equal)return item.first;
+  }
+  if(!canReserve(mesh.size()))return 0;
+  try{
+   resident_.emplace_back(0,mesh);
+   const auto name=upload(mesh);
+   if(!name){resident_.pop_back();return 0;}
+   resident_.back().first=name;return name;
+  }catch(...){return 0;}
  }
  std::size_t bytes()const{return bytes_;}
 };
