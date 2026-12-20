@@ -94,6 +94,7 @@ def run(case):
                 args = ['/nologo', '/std:c++20', '/EHsc', str(cpp), f'/Fe:{candidate}'] + [f'/I{p}' for p in includes]
             else:
                 args = ['-std=c++20', '-O0', str(cpp), '-o', str(candidate)] + [f'-I{p}' for p in includes]
-            checked_run(compiler+args, cwd=work, env=environment, timeout=45)
+            # The extracted cathedral probe is a large C++ translation unit; allow slower hosted Windows runners to finish.
+            checked_run(compiler+args, cwd=work, env=environment, timeout=120)
             candidate.replace(exe)
     checked_run([str(exe), case], timeout=10)
