@@ -1556,6 +1556,8 @@ void architecture(const sector::World& world,const sector::Room& r,size_t index,
  glBindTexture(GL_TEXTURE_2D,gothicMasonryRoom?art.basalt:((theme&1)?art.wallAlt:art.wall));
  const char* detailLod=std::getenv("RETRO_FPS_DETAIL_LOD");
  const bool detailLodEnabled=detailLod && std::strcmp(detailLod,"1")==0;
+ // Room distance is invariant across all its walls.
+ const bool distantDetail=detailLodEnabled && distanceSquared>40.*40.;
  // Massive layered pilasters: recessed shaft, pedestal, capital and upper cornice.
  for(size_t j=0;j<r.walls.size();++j){const auto& wall=r.walls[j];
   WallAuditScope wallOwner(static_cast<int>(index),static_cast<int>(j),wall.neighbor,"architectural_decoration");
@@ -1566,7 +1568,6 @@ void architecture(const sector::World& world,const sector::Room& r,size_t index,
   const sector::V d=wall.b-wall.a;double len=std::sqrt(sector::len2(d));if(len<2.7)continue;
   const sector::V normal=roomFacingNormal(r,d);
   // Opt-in experiment: reduce decorative pilasters only; retain roofs and walls.
-  const bool distantDetail=detailLodEnabled && distanceSquared>40.*40.;
   const int count=std::min(4,std::max(1,int(len/4.0)));
   for(int k=1;k<=count;++k){
    // Keep the surviving pilaster at its original position across LOD transitions.
