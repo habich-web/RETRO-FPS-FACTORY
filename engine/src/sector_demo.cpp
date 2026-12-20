@@ -8798,7 +8798,8 @@ std::ofstream fpsCsv;
 if(fpsBenchmark){fpsCsv.open("retro_fps_sector_fps.csv",std::ios::trunc);
  reportBenchmarkContext("interactive",pitch);
  fpsCsv<<"elapsed_s,frames,average_fps,average_frame_ms,max_frame_ms,frames_over_33ms,frames_over_50ms,average_render_submit_ms,average_swap_wait_ms,max_render_submit_ms,average_gl_submissions,max_gl_submissions,average_architectural_primitives,max_architectural_primitives\n";
- std::fprintf(stderr,"FPS_BENCHMARK_STARTED: sector renderer; samples every 5 seconds\n");}
+ std::fprintf(stderr,"FPS_BENCHMARK_STARTED: sector renderer; samples every 5 seconds\n");
+ std::fprintf(stderr,"FPS_BENCHMARK_WALL_CACHE: %s\n",cachedWallArraysEnabled()?"enabled":"disabled");}
 Uint64 fpsWindowStart=SDL_GetPerformanceCounter(),fpsPrevious=fpsWindowStart;
 const Uint64 autoBenchmarkStart=fpsWindowStart;
 const double fpsCounterHz=double(SDL_GetPerformanceFrequency());
