@@ -8900,7 +8900,12 @@ if(regressionFrames>0){
  const double sweepPitch=cathedralSweep?capturePitchDegrees*3.14159265358979323846/180.:0.;
  reportBenchmarkContext(cathedralSweep?"cathedral-sweep":"fixed-regression",sweepPitch);
  if(cathedralSweep)std::fprintf(stderr,"Renderer: %s, GL %s\n",glGetString(GL_RENDERER),glGetString(GL_VERSION));
+ auto arrayStart=cachedWallArrayBatches;
+ auto vboBatchesStart=wallBuffers.batches,vboHitsStart=wallBuffers.hits;
+ auto vboUploadedStart=wallBuffers.uploaded,vboFallbacksStart=wallBuffers.fallbacks;
  for(int frame=(cathedralSweep && quickSweep ? -2 : -60);frame<regressionFrames;++frame){
+  if(frame==0){arrayStart=cachedWallArrayBatches;vboBatchesStart=wallBuffers.batches;vboHitsStart=wallBuffers.hits;
+   vboUploadedStart=wallBuffers.uploaded;vboFallbacksStart=wallBuffers.fallbacks;}
   SDL_PumpEvents();
   const int pose=frame<0?0:frame;
   game.yaw=sector::wrappedYaw(initialYaw+6.283185307179586*double(pose)/regressionFrames);
@@ -8959,11 +8964,14 @@ if(regressionFrames>0){
   if(frame>=0)out<<seed<<','<<frame<<','<<width<<','<<height<<','<<ms<<','
    <<frameRenderCounters.submissions<<','<<frameRenderCounters.architecturalPrimitives<<'\n';
  }
+ if(wallVboEnabled())std::fprintf(stderr,"WALL_VBO_MEASURED: batches=%llu hits=%llu uploaded_bytes=%llu buffers=%zu fallbacks=%llu\n",
+   static_cast<unsigned long long>(wallBuffers.batches-vboBatchesStart),static_cast<unsigned long long>(wallBuffers.hits-vboHitsStart),
+   static_cast<unsigned long long>(wallBuffers.uploaded-vboUploadedStart),wallBuffers.count(),static_cast<unsigned long long>(wallBuffers.fallbacks-vboFallbacksStart));
  if(wallVboEnabled())std::fprintf(stderr,"WALL_VBO_TOTAL_INCLUDING_WARMUP: batches=%llu hits=%llu uploaded_bytes=%llu buffers=%zu fallbacks=%llu\n",
    static_cast<unsigned long long>(wallBuffers.batches),static_cast<unsigned long long>(wallBuffers.hits),
    static_cast<unsigned long long>(wallBuffers.uploaded),wallBuffers.count(),static_cast<unsigned long long>(wallBuffers.fallbacks));
  if(cachedWallArraysEnabled())std::fprintf(stderr,"CACHED_WALL_ARRAY_SWEEP: batches=%llu\n",
-   static_cast<unsigned long long>(cachedWallArrayBatches));
+   static_cast<unsigned long long>(cachedWallArrayBatches-arrayStart));
  out.flush();const bool ok=bool(out);
  sound.close();wallBuffers.releaseAll();SDL_GL_DestroyContext(ctx);SDL_DestroyWindow(win);SDL_Quit();
  return ok?0:74;

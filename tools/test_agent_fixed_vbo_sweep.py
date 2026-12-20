@@ -1,0 +1,26 @@
+import unittest
+from fixed_vbo_sweep import telemetry, summarize, FRAMES
+
+LINE = "WALL_VBO_MEASURED: batches=20 hits=15 uploaded_bytes=512 buffers=2 fallbacks=0"
+
+class VboSweepTests(unittest.TestCase):
+    def test_requires_measured_gpu_activity(self):
+        for log in ("", "WALL_VBO_TOTAL_INCLUDING_WARMUP: batches=20", LINE+"\n"+LINE,
+                    LINE.replace("hits=15", "hits=0"), LINE.replace("buffers=2", "buffers=8193")):
+            with self.subTest(log=log), self.assertRaises(ValueError):
+                telemetry(log, True)
+        with self.assertRaises(ValueError):
+            telemetry(LINE, False)
+        self.assertEqual(telemetry(LINE, True)["hits"], 15)
+
+    def test_matched_comparison_never_promotes(self):
+        key = ("device", "context", [4]*FRAMES)
+        runs = [(key, [20.0]*FRAMES), (key, [10.0]*FRAMES)] * 2
+        runs[2], runs[3] = runs[3], runs[2]
+        counters = [None, telemetry(LINE, True), telemetry(LINE, True), None]
+        report = summarize(runs, counters, "a"*64)
+        self.assertEqual(report["frame_time_change_percent"], -50.0)
+        self.assertFalse(report["promotion_authorized"])
+        self.assertFalse(report["visual_equivalence_verified"])
+        with self.assertRaises(ValueError):
+            summarize(runs, [None]*4, "a"*64)
