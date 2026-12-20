@@ -1176,6 +1176,28 @@ public:
   for(const auto& entry:allocations_)del(1,&entry.name);
   allocations_.clear();bytes_=0;return true;
  }
+ GLuint upload(const std::vector<WallMeshVertex>& mesh){
+  if(!canReserve(mesh.size()))return 0;
+  using Gen=void (APIENTRY *)(GLsizei,GLuint*);
+  using Bind=void (APIENTRY *)(GLenum,GLuint);
+  using Data=void (APIENTRY *)(GLenum,std::ptrdiff_t,const void*,GLenum);
+  const auto gen=reinterpret_cast<Gen>(SDL_GL_GetProcAddress("glGenBuffers"));
+  const auto bind=reinterpret_cast<Bind>(SDL_GL_GetProcAddress("glBindBuffer"));
+  const auto data=reinterpret_cast<Data>(SDL_GL_GetProcAddress("glBufferData"));
+  const auto del=reinterpret_cast<Delete>(SDL_GL_GetProcAddress("glDeleteBuffers"));
+  if(!gen||!bind||!data||!del||glGetError()!=GL_NO_ERROR)return 0;
+  GLint previous=0;glGetIntegerv(0x8894,&previous);
+  if(glGetError()!=GL_NO_ERROR)return 0;
+  GLuint name=0;gen(1,&name);
+  bool ok=glGetError()==GL_NO_ERROR&&name!=0;
+  if(ok){bind(0x8892,name);ok=glGetError()==GL_NO_ERROR;}
+  if(ok){data(0x8892,static_cast<std::ptrdiff_t>(mesh.size()*sizeof(WallMeshVertex)),mesh.data(),0x88E4);ok=glGetError()==GL_NO_ERROR;}
+  bind(0x8892,static_cast<GLuint>(previous));
+  if(glGetError()!=GL_NO_ERROR)ok=false;
+  if(ok){try{if(retain(name,mesh.size()))return name;}catch(...){}}
+  if(name)del(1,&name);
+  return 0;
+ }
  std::size_t bytes()const{return bytes_;}
 };
 void reportWallVboCapability(){
