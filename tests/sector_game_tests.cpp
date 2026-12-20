@@ -61,6 +61,19 @@ int main(){
  for(auto& a:d.actors)if(a.type==ActorType::Enemy)a.active=false;
  d.player=d.world.goal;tick(d,.016);assert(d.completed);
  }
+ // Reload must reject invalid weapon slots before indexing weapon arrays.
+ for(int invalidWeapon : {-1,2}){
+  auto invalid=newGame(4244);invalid.weapon=invalidWeapon;invalid.reloadTimer=0;
+  const auto ammoBefore=invalid.ammo;
+  const auto weaponAmmoBefore=invalid.weaponAmmo;
+  const auto magazinesBefore=invalid.magazines;
+  const auto reloadBefore=invalid.reloadTimer;
+  assert(!reload(invalid));
+  assert(invalid.ammo==ammoBefore&&invalid.weaponAmmo==weaponAmmoBefore&&invalid.magazines==magazinesBefore);
+  assert(invalid.reloadTimer==reloadBefore);
+ }
+ // A valid empty magazine still reloads normally.
+ {auto valid=newGame(4245);valid.weapon=0;valid.magazines[0]=0;valid.reloadTimer=0;assert(reload(valid));assert(valid.magazines[0]>0);assert(valid.reloadTimer>0);}
  std::puts("sector game deterministic spawns, shooting, cooldown, health, ammo, tick: passed");
 
  // Invalid weapon indices must fail before touching any combat or actor state.
