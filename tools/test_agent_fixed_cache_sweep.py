@@ -49,3 +49,10 @@ class FixedSweepTests(unittest.TestCase):
         key, _ = self.run_sample()
         with self.assertRaisesRegex(ValueError, 'Timing total overflow'):
             compare([(key, [1e308] * FRAMES)] * 4)
+
+    def test_compare_rejects_nonfinite_percentage(self):
+        key, _ = self.run_sample()
+        off = (key, [1e-200] * FRAMES)
+        on = (key, [1e200] * FRAMES)
+        with self.assertRaisesRegex(ValueError, 'Nonfinite timing change'):
+            compare([off, on, on, off])
