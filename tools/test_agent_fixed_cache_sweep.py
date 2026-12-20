@@ -97,3 +97,19 @@ class FixedSweepTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'executable changed'):
                     sweep.main()
             self.assertFalse(report.exists())
+
+    def test_executable_change_stops_remaining_rotations(self):
+        from unittest.mock import patch, Mock
+        import fixed_cache_sweep as sweep
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            executable = root / "retro_fps_sector_demo.exe"
+            executable.write_bytes(b"original")
+            def changed_run(*args, **kwargs):
+                executable.write_bytes(b"changed")
+                return Mock(stderr=b"")
+            with patch.object(sweep, "ROOT", root), patch.object(sweep, "GAME", root), patch.object(sweep.subprocess, "run", side_effect=changed_run) as run:
+                with self.assertRaisesRegex(ValueError, "executable changed"):
+                    sweep.main()
+                self.assertEqual(run.call_count, 1)
+
