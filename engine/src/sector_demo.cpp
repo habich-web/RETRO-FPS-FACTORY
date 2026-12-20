@@ -1164,7 +1164,16 @@ void reportWallVboCapability(){
   ok=glGetError()==GL_NO_ERROR;
   if(ok){const float sample[3]={0.f,0.f,0.f};
    data(arrayBuffer,sizeof(sample),sample,staticDraw);
-   ok=glGetError()==GL_NO_ERROR;}
+   ok=glGetError()==GL_NO_ERROR;
+   if(ok){
+    using GetParameter=void (APIENTRY *)(GLenum,GLenum,GLint*);
+    const auto getParameter=reinterpret_cast<GetParameter>(SDL_GL_GetProcAddress("glGetBufferParameteriv"));
+    GLint actualSize=0;
+    if(getParameter){getParameter(arrayBuffer,0x8764,&actualSize);
+     ok=glGetError()==GL_NO_ERROR&&actualSize==static_cast<GLint>(sizeof(sample));}
+    else ok=false;
+   }
+  }
  }
  bind(arrayBuffer,static_cast<GLuint>(previous));
  if(glGetError()!=GL_NO_ERROR)ok=false;
