@@ -52,6 +52,8 @@ int surfaceOwnerProbe(){return 0;}
 // CPU probe verifies the exact immediate-mode/reference and cached vertex
 // streams. The optional GPU submission itself is covered by the separate
 // production-helper recording-GL regression (test_agent_cached_wall_arrays).
+// This GL-free recording sink always needs immediate-mode vertices.
+bool trySubmitWallVbo(const WallMeshKey&,const std::vector<WallMeshVertex>&){return false;}
 bool trySubmitCachedWallArray(const std::vector<WallMeshVertex>&){return false;}
 void wallGrid(sector::V a,sector::V b,double lowA,double lowB,double hiA,double hiB,
               const std::vector<double>& wallCuts,const std::vector<double>& heightCuts,
