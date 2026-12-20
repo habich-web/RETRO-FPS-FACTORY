@@ -1558,6 +1558,7 @@ void architecture(const sector::World& world,const sector::Room& r,size_t index,
  const bool detailLodEnabled=detailLod && std::strcmp(detailLod,"1")==0;
  // Room distance is invariant across all its walls.
  const bool distantDetail=detailLodEnabled && distanceSquared>40.*40.;
+ const bool mediumDetail=detailLodEnabled && distanceSquared>25.*25.;
  // Massive layered pilasters: recessed shaft, pedestal, capital and upper cornice.
  for(size_t j=0;j<r.walls.size();++j){const auto& wall=r.walls[j];
   WallAuditScope wallOwner(static_cast<int>(index),static_cast<int>(j),wall.neighbor,"architectural_decoration");
@@ -1571,7 +1572,9 @@ void architecture(const sector::World& world,const sector::Room& r,size_t index,
   const int count=std::min(4,std::max(1,int(len/4.0)));
   for(int k=1;k<=count;++k){
    // Keep the surviving pilaster at its original position across LOD transitions.
+   // Medium distance keeps alternating original positions; far keeps one.
    if(distantDetail && k!=(count+1)/2)continue;
+   if(mediumDetail && !distantDetail && k%2==0)continue;
    double t=double(k)/(count+1);sector::V center=wall.a+d*t;
    double base=r.floorAt(center),height=r.ceil-base;if(height<2.4)continue;
    const double width=.15+double((theme>>(k%16))&3)*.025;
