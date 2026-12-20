@@ -3583,8 +3583,11 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
     return false;
    }
    ++acceptedRoofTriangles;
-   // Fixed 6x6 triangular lattice; matching heightfield on shared edges.
-   constexpr int steps=6;
+   // Opt-in room-wide LOD: every ear shares the same lattice resolution.
+   // Default and architecture evidence runs retain the original geometry.
+   const char* lod=std::getenv("RETRO_FPS_VAULT_LOD");
+   const int steps=(lod && lod[0]=='1' && lod[1]=='\0') ?
+       (distanceSquared>60.*60.?2:distanceSquared>35.*35.?3:6):6;
    const auto point=[&](int i,int j){
     return a+(b-a)*(double(i)/steps)+(c-a)*(double(j)/steps);
    };
