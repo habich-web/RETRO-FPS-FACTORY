@@ -57,3 +57,13 @@ class VboSweepTests(unittest.TestCase):
         self.assertFalse(report["visual_equivalence_verified"])
         with self.assertRaises(ValueError):
             summarize(runs, [None]*4, "a"*64)
+
+    def test_tail_latency_exposes_slow_frames(self):
+        key = ("device", "context", [4]*FRAMES)
+        times = [10.0]*(FRAMES-1)+[200.0]
+        counters = [None, telemetry(LINE, True), telemetry(LINE, True), None]
+        report = summarize([(key, times)]*4, counters, "a"*64)
+        self.assertEqual(report["max_frame_ms"], [200.0]*4)
+        for percentile in (95, 99):
+            expected = sorted(times)[(percentile*FRAMES+99)//100-1]
+            self.assertEqual(report[f"p{percentile}_frame_ms"], [expected]*4)
