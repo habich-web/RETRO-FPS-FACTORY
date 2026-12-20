@@ -44,6 +44,9 @@ def summarize(runs, counters, digest):
     stats["software_renderer_detected"] = any(marker in renderer for marker in ("llvmpipe", "softpipe", "gdi generic", "swiftshader", "software rasterizer"))
     stats["gpu_telemetry"] = counters
     stats["median_frame_ms"] = [statistics.median(times) for _, times in runs]
+    stats["p95_frame_ms"] = [sorted(times)[(95 * len(times) + 99) // 100 - 1] for _, times in runs]
+    stats["p99_frame_ms"] = [sorted(times)[(99 * len(times) + 99) // 100 - 1] for _, times in runs]
+    stats["max_frame_ms"] = [max(times) for _, times in runs]
     stats["status"] = "NOT_VERIFIED"
     stats["visual_equivalence_verified"] = False
     stats["promotion_authorized"] = False
