@@ -64,7 +64,9 @@ jobs:
           Copy-Item 'tools/compare_fps_wall_cache.py' (Join-Path $root 'tools/')
           Copy-Item 'tools/fixed_cache_sweep.py' (Join-Path $root 'tools/')
           Copy-Item 'tools/commands/FIXED_CACHE_SWEEP.bat' (Join-Path $root 'tools/commands/')
-          foreach ($file in @('tools/fixed_cache_sweep.py', 'tools/commands/FIXED_CACHE_SWEEP.bat', 'dist/RetroFPS/retro_fps_sector_demo.exe', 'dist/RetroFPS/SDL3.dll', 'VERSION', 'tools/commands/COMPARE_FPS_WALL_CACHE.bat', 'tools/compare_fps_wall_cache.py')) {
+          Copy-Item 'tools/fixed_lod_sweep.py' (Join-Path $root 'tools/')
+          Copy-Item 'tools/commands/FIXED_LOD_SWEEP.bat' (Join-Path $root 'tools/commands/')
+          foreach ($file in @('tools/fixed_lod_sweep.py', 'tools/commands/FIXED_LOD_SWEEP.bat', 'tools/fixed_cache_sweep.py', 'tools/commands/FIXED_CACHE_SWEEP.bat', 'dist/RetroFPS/retro_fps_sector_demo.exe', 'dist/RetroFPS/SDL3.dll', 'VERSION', 'tools/commands/COMPARE_FPS_WALL_CACHE.bat', 'tools/compare_fps_wall_cache.py')) {
             if ((Get-Item -ErrorAction Stop (Join-Path $root $file)).Length -le 0) { throw "Empty kit file: $file" }
           }
           @'
@@ -75,6 +77,10 @@ jobs:
              It runs four rotations (off/on/on/off), saving reports\fixed_cache_sweep.json.
              Negative frame_time_change_percent means faster rendering.
              This excludes gameplay, input and audio. It does not establish visual equivalence.
+
+          For experimental architecture LOD, double-click tools\commands\FIXED_LOD_SWEEP.bat.
+          It saves reports\fixed_lod_sweep.json after four matched rotations.
+          This measures the combined LOD and far-culling flags, not gameplay or visual quality.
 
           Alternatively, for interactive gameplay measurements:
              Open tools\\commands and double-click COMPARE_FPS_WALL_CACHE.bat.
