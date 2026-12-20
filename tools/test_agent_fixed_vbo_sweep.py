@@ -13,6 +13,17 @@ class VboSweepTests(unittest.TestCase):
             telemetry(LINE, False)
         self.assertEqual(telemetry(LINE, True)["hits"], 15)
 
+    def test_gpu_counter_bounds(self):
+        for log in (LINE.replace("hits=15", "hits=21"),
+                    LINE.replace("uploaded_bytes=512", "uploaded_bytes=67108865"),
+                    LINE.replace("buffers=2", "buffers=0"),
+                    LINE.replace("fallbacks=0", "fallbacks=-1")):
+            with self.subTest(log=log), self.assertRaises(ValueError):
+                telemetry(log, True)
+        self.assertEqual(telemetry(LINE.replace("uploaded_bytes=512", "uploaded_bytes=67108864"), True)["uploaded_bytes"], 67108864)
+        with self.assertRaises(ValueError):
+            telemetry("WALL_VBO_TOTAL_INCLUDING_WARMUP: batches=20", False)
+
     def test_matched_comparison_never_promotes(self):
         key = ("device", "context", [4]*FRAMES)
         runs = [(key, [20.0]*FRAMES), (key, [10.0]*FRAMES)] * 2
