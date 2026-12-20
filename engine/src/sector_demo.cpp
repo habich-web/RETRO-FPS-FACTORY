@@ -28,6 +28,7 @@
 #include <bit>
 #include <set>
 #include <unordered_map>
+#include <map>
 #include <iostream>
 #include <fstream>
 #include <sstream>
@@ -1137,8 +1138,7 @@ bool trySubmitCachedWallArray(const std::vector<WallMeshVertex>& mesh){
  return true;
 }
 // END_CACHED_WALL_ARRAY_SUBMISSION
-// Opt-in capability probe for the future GPU-resident wall cache.
-// Shared bounded allocation policy for the upcoming persistent wall buffers.
+// Optional GPU storage for static wall meshes.
 constexpr std::size_t wallVboMaxBytes=64u*1024u*1024u;
 constexpr std::size_t wallVboMaxEntries=8192u;
 bool canReserveWallVbo(std::size_t vertices,std::size_t usedBytes,std::size_t entries){
@@ -1148,14 +1148,14 @@ bool canReserveWallVbo(std::size_t vertices,std::size_t usedBytes,std::size_t en
         vertices<=static_cast<std::size_t>(std::numeric_limits<GLsizei>::max());
 }
 // Explicit lifetime: callers must release buffers while their GL context is current.
-struct WallVboAllocation {
- GLuint name=0;
- std::size_t bytes=0;
-};
 class WallVboStorage {
  using Delete=void (APIENTRY *)(GLsizei,const GLuint*);
- std::vector<WallVboAllocation> allocations_;
- std::unordered_multimap<std::size_t,std::pair<GLuint,std::vector<WallMeshVertex>>> resident_;
+ Delete deleteBuffers_=nullptr;
+ std::unordered_map<GLuint,std::size_t> allocations_;
+ std::map<WallMeshKey,GLuint> resident_;
+ std::size_t keyBytes_=0;
+ std::uint32_t factory_=0,level_=0;
+ bool failed_=false;
  std::size_t bytes_=0;
 public:
  WallVboStorage()=default;
@@ -1166,16 +1166,18 @@ public:
  }
  bool retain(GLuint name,std::size_t vertices){
   if(!name||!canReserve(vertices))return false;
-  for(const auto& entry:allocations_)if(entry.name==name)return false;
   const auto bytes=vertices*sizeof(WallMeshVertex);
-  allocations_.push_back({name,bytes});bytes_+=bytes;return true;
+  if(!allocations_.emplace(name,bytes).second)return false;
+  bytes_+=bytes;return true;
  }
- bool releaseAll(){
-  if(allocations_.empty())return true;
-  const auto del=reinterpret_cast<Delete>(SDL_GL_GetProcAddress("glDeleteBuffers"));
-  if(!del)return false;
-  for(const auto& entry:allocations_)del(1,&entry.name);
-  allocations_.clear();resident_.clear();bytes_=0;return true;
+ void releaseAll(){
+  for(const auto& entry:allocations_)deleteBuffers_(1,&entry.first);
+  allocations_.clear();resident_.clear();bytes_=keyBytes_=0;failed_=false;
+  deleteBuffers_=nullptr;
+ }
+ void beginLevel(std::uint32_t factory,std::uint32_t level){
+  if(factory_==factory&&level_==level)return;
+  releaseAll();factory_=factory;level_=level;
  }
  GLuint upload(const std::vector<WallMeshVertex>& mesh){
   if(!canReserve(mesh.size()))return 0;
@@ -1195,15 +1197,15 @@ public:
   if(ok){data(0x8892,static_cast<std::ptrdiff_t>(mesh.size()*sizeof(WallMeshVertex)),mesh.data(),0x88E4);ok=glGetError()==GL_NO_ERROR;}
   bind(0x8892,static_cast<GLuint>(previous));
   if(glGetError()!=GL_NO_ERROR)ok=false;
-  if(ok){try{if(retain(name,mesh.size()))return name;}catch(...){}}
+  if(ok){try{if(retain(name,mesh.size())){deleteBuffers_=del;return name;}}catch(...){}}
   if(name)del(1,&name);
   return 0;
  }
  // Draw a registered buffer with the same interleaved layout as CPU arrays.
  bool draw(GLuint name,std::size_t count){
   if(!count||count%4||count>static_cast<std::size_t>(std::numeric_limits<GLsizei>::max()))return false;
-  bool found=false;for(const auto& entry:allocations_)if(entry.name==name&&entry.bytes/sizeof(WallMeshVertex)==count)found=true;
-  if(!found)return false;
+  const auto found=allocations_.find(name);
+  if(found==allocations_.end()||found->second/sizeof(WallMeshVertex)!=count)return false;
   using Bind=void (APIENTRY *)(GLenum,GLuint);
   const auto bind=reinterpret_cast<Bind>(SDL_GL_GetProcAddress("glBindBuffer"));
   if(!bind||glGetError()!=GL_NO_ERROR)return false;
@@ -1223,31 +1225,47 @@ public:
   glPopClientAttrib();bind(0x8892,static_cast<GLuint>(previous));
   return ok;
  }
- // Exact content comparison prevents stale reuse even if CPU cache addresses recycle.
- GLuint findOrUpload(const std::vector<WallMeshVertex>& mesh){
-  std::size_t hash=mesh.size();
-  const auto mix=[&](auto value){hash^=std::hash<decltype(value)>{}(value)+std::size_t(0x9e3779b9)+(hash<<6)+(hash>>2);};
-  for(const auto& v:mesh){for(auto x:v.position)mix(x);for(auto x:v.uv)mix(x);for(auto x:v.color)mix(x);}
-  const auto range=resident_.equal_range(hash);
-  for(auto it=range.first;it!=range.second;++it){
-   const auto& item=it->second;
-   if(item.second.size()!=mesh.size())continue;
-   bool equal=true;
-   for(std::size_t i=0;i<mesh.size();++i){
-    if(item.second[i].position!=mesh[i].position||item.second[i].uv!=mesh[i].uv||item.second[i].color!=mesh[i].color){equal=false;break;}
-   }
-   if(equal)return item.first;
+ // Use exactly the CPU cache key. No per-frame vertex hashing or shadow mesh.
+ std::uint64_t hits=0,uploaded=0,batches=0,fallbacks=0;
+ bool submit(const WallMeshKey& key,const std::vector<WallMeshVertex>& mesh){
+  if(failed_)return false;
+  auto it=resident_.find(key);
+  const bool hit=it!=resident_.end();
+  if(!hit){
+   constexpr std::size_t maxKeyBytes=8u*1024u*1024u;
+   if(!canReserve(mesh.size())||key.size()>(maxKeyBytes-keyBytes_)/sizeof(std::uint64_t))return false;
+   try{it=resident_.emplace(key,0).first;}catch(...){failed_=true;return false;}
+   it->second=upload(mesh);
+   if(!it->second){resident_.erase(it);failed_=true;return false;}
+   keyBytes_+=key.size()*sizeof(std::uint64_t);
+   uploaded+=mesh.size()*sizeof(WallMeshVertex);
   }
-  if(!canReserve(mesh.size()))return 0;
-  try{
-   const auto record=resident_.emplace(hash,std::make_pair(GLuint(0),mesh));
-   const auto name=upload(mesh);
-   if(!name){resident_.erase(record);return 0;}
-   record->second.first=name;return name;
-  }catch(...){return 0;}
+  if(!draw(it->second,mesh.size())){failed_=true;return false;}
+  if(hit)++hits;
+  ++batches;return true;
  }
- std::size_t bytes()const{return bytes_;}
+ std::size_t count()const{return allocations_.size();}
 };
+WallVboStorage wallBuffers;
+bool wallVboEnabled(){
+ static const bool enabled=[](){const char* value=std::getenv("RETRO_FPS_WALL_VBO");
+  return value&&std::strcmp(value,"1")==0;}();
+ return enabled;
+}
+struct WallBufferScope {
+ ~WallBufferScope(){wallBuffers.releaseAll();}
+};
+bool trySubmitWallVbo(const WallMeshKey& key,const std::vector<WallMeshVertex>& mesh){
+ if(!wallVboEnabled()||referenceDraw||architectureTrace().enabled||
+    primitiveAudit().enabled||activeGeometryProbe()||surfaceOwnerProbe())return false;
+ if(!wallBuffers.submit(key,mesh)){++wallBuffers.fallbacks;return false;}
+ const auto& last=mesh.back();
+ glColor3f(last.color[0],last.color[1],last.color[2]);
+ glTexCoord2d(last.uv[0],last.uv[1]);
+ ++frameRenderCounters.submissions;
+ if(submittingArchitecture())frameRenderCounters.architecturalPrimitives+=mesh.size()/4;
+ return true;
+}
 void reportWallVboCapability(){
  const char* enabled=std::getenv("RETRO_FPS_WALL_VBO_PROBE");
  if(!enabled||std::strcmp(enabled,"1")!=0)return;
@@ -1578,7 +1596,7 @@ void wallQuad(sector::V a,sector::V b,double lowA,double lowB,double hiA,double 
   glTexCoord2d(vertex.uv[0],vertex.uv[1]);v({vertex.position[0],-vertex.position[2]},vertex.position[1]);
  };
  if(cached){
-  if(!trySubmitCachedWallArray(*cached)){
+  if(!trySubmitWallVbo(meshKey,*cached)&&!trySubmitCachedWallArray(*cached)){
    auditedBegin(GL_QUADS);for(const auto& vertex:*cached)submit(vertex);auditedEnd();
   }
  }else{
@@ -5056,7 +5074,7 @@ static bool sectorPortalHeadersVisible=true; // F12: upper portal masonry diagno
 static bool sectorSolidWallsVisible=true; // F13: isolate solid backing walls (visual diagnostic only)
 static bool sectorVaultSeamsVisible=true; // F11: shared vault seam diagnostic
 static constexpr const char* sectorBuildIdentity=RETRO_FPS_IDENTITY;
-void render(const sector::Game& game,double pitch,double eyeHeight,int width,int height,const Art& art,const Settings& settings,double animation,double flash){VaultOwnershipScope ownershipScope;staticWallMeshes.beginLevel(game.factorySeed,game.seed);staticCanopies.beginLevel(game.factorySeed,game.seed);const auto& w=game.world;auto p=game.player;double angle=game.yaw;glViewport(0,0,width,height);glClearColor(.06f,.10f,.16f,1);
+void render(const sector::Game& game,double pitch,double eyeHeight,int width,int height,const Art& art,const Settings& settings,double animation,double flash){VaultOwnershipScope ownershipScope;if(wallVboEnabled())wallBuffers.beginLevel(game.factorySeed,game.seed);staticWallMeshes.beginLevel(game.factorySeed,game.seed);staticCanopies.beginLevel(game.factorySeed,game.seed);const auto& w=game.world;auto p=game.player;double angle=game.yaw;glViewport(0,0,width,height);glClearColor(.06f,.10f,.16f,1);
  if(surfaceOwnerProbe()){
   glClearStencil(0);glStencilMask(0xFF);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_STENCIL_BUFFER_BIT);
   glEnable(GL_STENCIL_TEST);glStencilOp(GL_KEEP,GL_KEEP,GL_REPLACE);setStencilOwner("unscoped");
@@ -8854,7 +8872,7 @@ int main(int argc,char**argv){for(int i=1;i<argc;++i)if(std::string(argv[i])=="-
   game.yaw=sector::wrappedYaw(captureYawDegrees*3.14159265358979323846/180.0);
   std::fprintf(stderr,"CAPTURE_CAMERA: room=%d x=%.5f y=%.5f yaw_deg=%.1f pitch_deg=%.1f\n",captureCathedralRoom,game.player.x,game.player.y,captureYawDegrees,capturePitchDegrees);
  }
- if(!SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS|SDL_INIT_AUDIO)){std::fprintf(stderr,"SDL: %s\n",SDL_GetError());return 1;}SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE,24);SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE,8);SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER,1);SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,cathedralSweep?1:2);SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,1);SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,cathedralSweep?0:SDL_GL_CONTEXT_PROFILE_COMPATIBILITY);SDL_Window* win=SDL_CreateWindow(RETRO_FPS_WINDOW_TITLE,1280,720,SDL_WINDOW_OPENGL|SDL_WINDOW_RESIZABLE);if(!win){SDL_Quit();return 2;}auto ctx=SDL_GL_CreateContext(win);if(!ctx){std::fprintf(stderr,"GL context: %s\n",SDL_GetError());SDL_DestroyWindow(win);SDL_Quit();return 3;}SDL_GL_SetSwapInterval(1);reportWallVboCapability();factoryPalette=profile.rgb;artSeed=game.factorySeed;auto art=createArt();Sound sound;SDL_SetWindowRelativeMouseMode(win,true);bool hasFocus=true,ignoreNextMouse=true;double pitch=(!capturePath.empty()?capturePitchDegrees*3.14159265358979323846/180.0:0.0),animation=0,flash=0,ambientClock=0;bool showControls=false;bool wasFire=false;int lastHealth=game.health,lastPickups=0;bool running=true;Uint64 prev=SDL_GetTicks();
+ if(!SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS|SDL_INIT_AUDIO)){std::fprintf(stderr,"SDL: %s\n",SDL_GetError());return 1;}SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE,24);SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE,8);SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER,1);SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,cathedralSweep?1:2);SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,1);SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,cathedralSweep?0:SDL_GL_CONTEXT_PROFILE_COMPATIBILITY);SDL_Window* win=SDL_CreateWindow(RETRO_FPS_WINDOW_TITLE,1280,720,SDL_WINDOW_OPENGL|SDL_WINDOW_RESIZABLE);if(!win){SDL_Quit();return 2;}auto ctx=SDL_GL_CreateContext(win);if(!ctx){std::fprintf(stderr,"GL context: %s\n",SDL_GetError());SDL_DestroyWindow(win);SDL_Quit();return 3;}SDL_GL_SetSwapInterval(1);WallBufferScope wallBufferScope;reportWallVboCapability();factoryPalette=profile.rgb;artSeed=game.factorySeed;auto art=createArt();Sound sound;SDL_SetWindowRelativeMouseMode(win,true);bool hasFocus=true,ignoreNextMouse=true;double pitch=(!capturePath.empty()?capturePitchDegrees*3.14159265358979323846/180.0:0.0),animation=0,flash=0,ambientClock=0;bool showControls=false;bool wasFire=false;int lastHealth=game.health,lastPickups=0;bool running=true;Uint64 prev=SDL_GetTicks();
 // Emit real sector benchmark context once, outside measurement and normal gameplay.
 const auto reportBenchmarkContext=[&](const char* mode,double cameraPitch){
  const auto glText=[](GLenum name){const auto* value=glGetString(name);return value?reinterpret_cast<const char*>(value):"unknown";};
@@ -8939,10 +8957,13 @@ if(regressionFrames>0){
   if(frame>=0)out<<seed<<','<<frame<<','<<width<<','<<height<<','<<ms<<','
    <<frameRenderCounters.submissions<<','<<frameRenderCounters.architecturalPrimitives<<'\n';
  }
+ if(wallVboEnabled())std::fprintf(stderr,"WALL_VBO_TOTAL_INCLUDING_WARMUP: batches=%llu hits=%llu uploaded_bytes=%llu buffers=%zu fallbacks=%llu\n",
+   static_cast<unsigned long long>(wallBuffers.batches),static_cast<unsigned long long>(wallBuffers.hits),
+   static_cast<unsigned long long>(wallBuffers.uploaded),wallBuffers.count(),static_cast<unsigned long long>(wallBuffers.fallbacks));
  if(cachedWallArraysEnabled())std::fprintf(stderr,"CACHED_WALL_ARRAY_SWEEP: batches=%llu\n",
    static_cast<unsigned long long>(cachedWallArrayBatches));
  out.flush();const bool ok=bool(out);
- sound.close();SDL_GL_DestroyContext(ctx);SDL_DestroyWindow(win);SDL_Quit();
+ sound.close();wallBuffers.releaseAll();SDL_GL_DestroyContext(ctx);SDL_DestroyWindow(win);SDL_Quit();
  return ok?0:74;
 }
 // v2.444: FPS instrumentation in the ACTUAL cathedral/sector executable.
@@ -9342,4 +9363,4 @@ if(fpsBenchmark){
 }
 }
 if(fpsBenchmark)flushFpsSample(SDL_GetPerformanceCounter());
-GLuint ids[]={art.cathedralFloor,art.cathedralFloorAlt,art.basalt,art.metal,art.wall,art.floor,art.ceiling,art.enemy,art.health,art.ammo,art.weapon,art.heavy,art.runner,art.weapon2,art.wallAlt,art.floorAlt,art.ceilingAlt,art.barrel,art.key,art.switchPanel,art.cache,art.prop,art.enemyBack,art.enemySide,art.enemyWalk,art.enemyAttack,art.ornament,art.spire,art.crystal,art.arch};glDeleteTextures(30,ids);sound.close();SDL_GL_DestroyContext(ctx);SDL_DestroyWindow(win);SDL_Quit();return 0;}
+GLuint ids[]={art.cathedralFloor,art.cathedralFloorAlt,art.basalt,art.metal,art.wall,art.floor,art.ceiling,art.enemy,art.health,art.ammo,art.weapon,art.heavy,art.runner,art.weapon2,art.wallAlt,art.floorAlt,art.ceilingAlt,art.barrel,art.key,art.switchPanel,art.cache,art.prop,art.enemyBack,art.enemySide,art.enemyWalk,art.enemyAttack,art.ornament,art.spire,art.crystal,art.arch};glDeleteTextures(30,ids);sound.close();wallBuffers.releaseAll();SDL_GL_DestroyContext(ctx);SDL_DestroyWindow(win);SDL_Quit();return 0;}
