@@ -21,7 +21,7 @@ class RendererVisibility(unittest.TestCase):
                'RETRO_FPS_WALL_AUDIT','RETRO_FPS_ROOF_RAY_PROBE'):
    self.assertIn('set "'+name+'="',launcher)
   self.assertLess(launcher.index('set "RETRO_FPS_PORTAL_AUDIT="'),
-                  launcher.index('"%EXE%"'))
+                  launcher.index('"%EXE%"\\n'))
  def test_per_frame_portal_envelope_logs_are_opt_in(self):
   source=(ROOT/'engine/src/sector_demo.cpp').read_text()
   start=source.index('if(verbosePortalAudit() && hasValidPortalNeighbor && int(i)<resolvedWallNeighbor){')
