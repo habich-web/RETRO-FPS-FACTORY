@@ -4097,7 +4097,7 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
     if(portal && spring>boundary.lintel+.025)++portalHeaderBands;
    }
   }
-  if(portalHeaderBands || fullHeightPortalEdges || clippedPortalRoofSegments)
+  if(verbosePortalAudit() && (portalHeaderBands || fullHeightPortalEdges || clippedPortalRoofSegments))
    std::fprintf(stderr,
     "PORTAL_ROOF_COVERAGE: room=%zu header_patches=%u full_height_edges=%u clipped_segments=%u\n",
     index,portalHeaderBands,fullHeightPortalEdges,clippedPortalRoofSegments);
@@ -4324,7 +4324,7 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
      }
      if(mixedOpen){auditedEnd();restoreMixed();}
     }
-    if(!outdoorPair)
+    if(verbosePortalAudit() && !outdoorPair)
      std::fprintf(stderr,
       "MIXED_ROOF_UPPER_WALL: room=%zu neighbor=%d eligible=%d patches=%u "
       "clearance_rejected=%u crossing_rejected=%u flat_ceil=%.3f owner=vaulted_room "
@@ -4335,7 +4335,7 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
       mixedRoofPatches?mixedRoofMinZ:0.0,mixedRoofPatches?mixedRoofMaxZ:0.0,
       mixedRoofTextureDisabled,mixedRoofDepthDisabled,
       mixedRoofDepthWriteDisabled,mixedRoofCullingEnabled);
-    std::fprintf(stderr,
+    if(verbosePortalAudit())std::fprintf(stderr,
      "VAULT_UNPAIRED_EDGE: room=%zu neighbor=%d reason=%s "
      "length=%.3f full_height=%d\n",
      index,neighborId,outdoorPair?"outdoor_transition":"neighbor_no_vault",
@@ -4564,7 +4564,7 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
     }
    }
   }
-  if(vaultFullHeightEdges || vaultNonreciprocal || vaultUnpaired || sharedVaultJoints)
+  if(verbosePortalAudit() && (vaultFullHeightEdges || vaultNonreciprocal || vaultUnpaired || sharedVaultJoints))
    std::fprintf(stderr,
     "VAULT_BOUNDARY_AUDIT: room=%zu full_height=%u nonreciprocal=%u unpaired=%u "
     "matching_seams=%u mismatch_segments=%u low_clearance_segments=%u joints=%u "
@@ -4572,9 +4572,9 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
     index,vaultFullHeightEdges,vaultNonreciprocal,vaultUnpaired,
     vaultMatchingSeams,vaultMismatchedSegments,vaultLowClearanceSegments,sharedVaultJoints,
     vaultDifferingRoofEdges,vaultThinJointSegments,vaultUpperWallPatches);
-  if(sharedVaultJoints)std::fprintf(stderr,
+  if(verbosePortalAudit() && sharedVaultJoints)std::fprintf(stderr,
    "SHARED_VAULT_JOINTS: room=%zu patches=%u\n",index,sharedVaultJoints);
-  if(adaptiveSeamPatches)std::fprintf(stderr,
+  if(verbosePortalAudit() && adaptiveSeamPatches)std::fprintf(stderr,
    "ADAPTIVE_VAULT_SEAMS: patches=%u room_kind=%d\n",adaptiveSeamPatches,r.kind);
   glDisable(GL_TEXTURE_2D);
  }
