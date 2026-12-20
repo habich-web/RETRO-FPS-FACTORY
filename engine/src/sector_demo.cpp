@@ -1106,6 +1106,37 @@ bool cachedWallArraysEnabled(){
   return value&&std::strcmp(value,"1")==0;}();
  return enabled;
 }
+std::uint64_t cachedWallArrayBatches=0;
+std::uint64_t cachedWallArrayVertices=0;
+bool trySubmitCachedWallArray(const std::vector<WallMeshVertex>& mesh){
+ // Never replace audited vertex emission or the reference path. These
+ // compatibility-profile client arrays require no GPU resource lifetime.
+ if(!cachedWallArraysEnabled()||referenceDraw||architectureTrace().enabled||
+    primitiveAudit().enabled||activeGeometryProbe()||surfaceOwnerProbe()||
+    mesh.empty()||mesh.size()%4||mesh.size()>size_t(std::numeric_limits<GLsizei>::max()))
+  return false;
+ const auto& first=mesh.front();
+ glPushClientAttrib(GL_CLIENT_VERTEX_ARRAY_BIT);
+ glEnableClientState(GL_VERTEX_ARRAY);
+ glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+ glEnableClientState(GL_COLOR_ARRAY);
+ glVertexPointer(3,GL_DOUBLE,sizeof(WallMeshVertex),first.position.data());
+ glTexCoordPointer(2,GL_DOUBLE,sizeof(WallMeshVertex),first.uv.data());
+ glColorPointer(3,GL_FLOAT,sizeof(WallMeshVertex),first.color.data());
+ glDrawArrays(GL_QUADS,0,static_cast<GLsizei>(mesh.size()));
+ glPopClientAttrib();
+ // Array draws leave current color/UV unspecified. Restore the exact
+ // post-immediate-mode values before the caller restores wall GL state.
+ const auto& last=mesh.back();
+ glColor3f(last.color[0],last.color[1],last.color[2]);
+ glTexCoord2d(last.uv[0],last.uv[1]);
+ ++frameRenderCounters.submissions;
+ if(submittingArchitecture())frameRenderCounters.architecturalPrimitives+=mesh.size()/4;
+ ++cachedWallArrayBatches;
+ cachedWallArrayVertices+=mesh.size();
+ return true;
+}
+// END_CACHED_WALL_ARRAY_SUBMISSION
 // Opt-in capability probe for the future GPU-resident wall cache.
 void reportWallVboCapability(){
  const char* enabled=std::getenv("RETRO_FPS_WALL_VBO_PROBE");
@@ -1140,37 +1171,6 @@ void reportWallVboCapability(){
  if(buffer){del(1,&buffer);if(glGetError()!=GL_NO_ERROR)ok=false;}
  std::fprintf(stderr,"WALL_VBO_CAPABILITY: entry_points=available allocation=%s\n",ok?"passed":"failed");
 }
-std::uint64_t cachedWallArrayBatches=0;
-std::uint64_t cachedWallArrayVertices=0;
-bool trySubmitCachedWallArray(const std::vector<WallMeshVertex>& mesh){
- // Never replace audited vertex emission or the reference path. These
- // compatibility-profile client arrays require no GPU resource lifetime.
- if(!cachedWallArraysEnabled()||referenceDraw||architectureTrace().enabled||
-    primitiveAudit().enabled||activeGeometryProbe()||surfaceOwnerProbe()||
-    mesh.empty()||mesh.size()%4||mesh.size()>size_t(std::numeric_limits<GLsizei>::max()))
-  return false;
- const auto& first=mesh.front();
- glPushClientAttrib(GL_CLIENT_VERTEX_ARRAY_BIT);
- glEnableClientState(GL_VERTEX_ARRAY);
- glEnableClientState(GL_TEXTURE_COORD_ARRAY);
- glEnableClientState(GL_COLOR_ARRAY);
- glVertexPointer(3,GL_DOUBLE,sizeof(WallMeshVertex),first.position.data());
- glTexCoordPointer(2,GL_DOUBLE,sizeof(WallMeshVertex),first.uv.data());
- glColorPointer(3,GL_FLOAT,sizeof(WallMeshVertex),first.color.data());
- glDrawArrays(GL_QUADS,0,static_cast<GLsizei>(mesh.size()));
- glPopClientAttrib();
- // Array draws leave current color/UV unspecified. Restore the exact
- // post-immediate-mode values before the caller restores wall GL state.
- const auto& last=mesh.back();
- glColor3f(last.color[0],last.color[1],last.color[2]);
- glTexCoord2d(last.uv[0],last.uv[1]);
- ++frameRenderCounters.submissions;
- if(submittingArchitecture())frameRenderCounters.architecturalPrimitives+=mesh.size()/4;
- ++cachedWallArrayBatches;
- cachedWallArrayVertices+=mesh.size();
- return true;
-}
-// END_CACHED_WALL_ARRAY_SUBMISSION
 void wallQuad(sector::V a,sector::V b,double lowA,double lowB,double hiA,double hiB,int mat,const Art& art){
  // Ensure a wall's material is rendered with a texture even if an earlier
  // decorative pass left GL_TEXTURE_2D disabled. Previously glBindTexture alone
