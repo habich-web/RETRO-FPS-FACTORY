@@ -79,7 +79,9 @@ jobs:
              This excludes gameplay, input and audio. It does not establish visual equivalence.
 
           For experimental architecture LOD, double-click tools\commands\FIXED_LOD_SWEEP.bat.
-          It saves reports\fixed_lod_sweep.json after four matched rotations.
+          Choose 1 for all LOD, 2 for detail, 3 for vault, 4 for far culling,
+          or 5 for all LOD plus wall cache. Each uses four matched rotations.
+          Reports: reports\fixed_lod_sweep.json or reports\fixed_lod_<variant>.json.
           This measures the combined LOD and far-culling flags, not gameplay or visual quality.
 
           Alternatively, for interactive gameplay measurements:
