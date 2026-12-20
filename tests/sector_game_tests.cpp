@@ -8,8 +8,24 @@
 #include <cassert>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 using namespace sector;
 int main(){
+ const double inf=std::numeric_limits<double>::infinity();
+ for(double dt : {std::numeric_limits<double>::quiet_NaN(),inf,-inf,-1.,0.,.016,1.}){
+  auto game=newGame(42);
+  game.worldTime=2.;
+  game.fireCooldown=game.reloadTimer=.5;
+  const double elapsed=dt==1. ? .05 : dt==.016 ? .016 : 0.;
+  tick(game,dt);
+  assert(game.worldTime==2.+elapsed);
+  assert(game.fireCooldown==.5-elapsed);
+  assert(game.reloadTimer==.5-elapsed);
+  for(const auto& actor:game.actors){
+   assert(std::isfinite(actor.animation));
+   assert(std::isfinite(actor.cooldown));
+  }
+ }
  for(unsigned seed=0;seed<200;++seed){auto a=newGame(seed),b=newGame(seed);
   assert(structurallyConnected(a));assert(a.actors.size()==b.actors.size());assert(a.ammo==60&&a.health==100);
   for(size_t i=0;i<a.actors.size();++i){assert(a.actors[i].position.x==b.actors[i].position.x);assert(a.actors[i].position.y==b.actors[i].position.y);}
