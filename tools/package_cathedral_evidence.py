@@ -53,7 +53,7 @@ if not distribution.is_file() or distribution.stat().st_size==0:
 distribution_text=distribution.read_text(encoding='utf-8-sig').strip()
 if (not distribution_text.startswith('FPS_FRAME_DISTRIBUTION:') or
     'median_ms=' not in distribution_text or 'p95_ms=' not in distribution_text or
-    'one_percent_low_fps=' not in distribution_text or '\\n' in distribution_text):
+    'one_percent_low_fps=' not in distribution_text or len(distribution_text.splitlines()) != 1):
     sys.exit('ERROR: Invalid or incomplete per-frame FPS distribution report')
 device=root/'reports'/'fps_device_info.txt'
 if not device.is_file() or device.stat().st_size==0:
