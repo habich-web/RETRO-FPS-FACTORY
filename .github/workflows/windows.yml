@@ -55,6 +55,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $game, (Join-Path $root 'tools/commands') | Out-Null
           Copy-Item 'build/Release/retro_fps_sector_demo.exe' $game
           Copy-Item 'build/Release/SDL3.dll' $game
+          Copy-Item 'VERSION' $root
           if (Test-Path 'build/Release/assets') { Copy-Item 'build/Release/assets' $game -Recurse }
           if (Test-Path 'build/Release/games') { Copy-Item 'build/Release/games' $game -Recurse }
           Copy-Item 'tools/commands/COMPARE_FPS_WALL_CACHE.bat' (Join-Path $root 'tools/commands/')
