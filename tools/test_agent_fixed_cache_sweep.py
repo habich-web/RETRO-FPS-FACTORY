@@ -56,3 +56,24 @@ class FixedSweepTests(unittest.TestCase):
             self.assertEqual(report['executable_sha256'], hashlib.sha256(payload).hexdigest())
             self.assertEqual(report['device'], sample[0][0])
             self.assertEqual(report['context'], sample[0][1])
+
+    def test_changed_executable_rejects_report_and_removes_stale_result(self):
+        from unittest.mock import patch, Mock
+        import fixed_cache_sweep as sweep
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            game = root / 'game'
+            game.mkdir()
+            executable = game / 'retro_fps_sector_demo.exe'
+            executable.write_bytes(b'original')
+            report = root / 'reports' / 'fixed_cache_sweep.json'
+            report.parent.mkdir()
+            report.write_text('stale', encoding='utf-8')
+            sample = self.run_sample()
+            def changed_run(*args, **kwargs):
+                executable.write_bytes(b'changed')
+                return Mock(stderr=b'')
+            with patch.object(sweep, 'ROOT', root), patch.object(sweep, 'GAME', game), patch.object(sweep.subprocess, 'run', side_effect=changed_run), patch.object(sweep, 'parse', return_value=sample):
+                with self.assertRaisesRegex(ValueError, 'executable changed'):
+                    sweep.main()
+            self.assertFalse(report.exists())
