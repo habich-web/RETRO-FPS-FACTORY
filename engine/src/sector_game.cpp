@@ -54,6 +54,7 @@ void selectWeapon(Game& g,int weapon){if(weapon>=0&&weapon<=1)g.weapon=weapon;}
 // Both reciprocal walls are updated together, for player, AI and raycasting.
 bool doorBlocks(const Game&,const Door& d){return !std::isfinite(d.openness)||d.openness<0.92;}
 void updateDoors(Game& g,double dt){
+ if(!std::isfinite(dt)||dt<0.)return;
  for(auto& d:g.doors){
   double next=std::clamp(d.openness+(d.open?1.:-1.)*dt*1.8,0.,1.);
   // Do not shut a moving door onto the player or a living enemy.
