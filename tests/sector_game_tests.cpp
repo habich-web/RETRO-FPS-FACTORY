@@ -86,3 +86,4 @@ int main(){
   assert(valid.weaponAmmo[validWeapon]==weaponAmmoBefore-1);
   assert(valid.magazines[validWeapon]==magBefore-1);
 }
+}
