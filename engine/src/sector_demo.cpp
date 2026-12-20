@@ -3589,12 +3589,14 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
    const auto point=[&](int i,int j){
     return a+ab*(double(i)/steps)+ac*(double(j)/steps);
    };
+   sector::V lattice[steps+1][steps+1];
+   for(int i=0;i<=steps;++i)for(int j=0;j<=steps-i;++j)lattice[i][j]=point(i,j);
    if(!roofBatchOpen){auditedBegin(GL_TRIANGLES);roofBatchOpen=true;}
    for(int i=0;i<steps;++i)for(int j=0;j<steps-i;++j){
-    const auto p00=point(i,j),p10=point(i+1,j),p01=point(i,j+1);
+    const auto p00=lattice[i][j],p10=lattice[i+1][j],p01=lattice[i][j+1];
     vertex(p00);vertex(p10);vertex(p01);
     if(i+j+1<steps){
-     vertex(p10);vertex(point(i+1,j+1));vertex(p01);
+     vertex(p10);vertex(lattice[i+1][j+1]);vertex(p01);
     }
    }
    return true;
