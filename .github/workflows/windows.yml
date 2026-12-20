@@ -47,6 +47,8 @@ jobs:
             build/Release/assets
             build/Release/games
           if-no-files-found: error
+      - name: Check wall-cache timing calculations
+        run: python -m unittest discover -s tools -p "test_compare_fps_wall_cache.py" -v
       - name: Assemble local wall-cache A/B benchmark kit
         shell: pwsh
         run: |
@@ -60,6 +62,9 @@ jobs:
           if (Test-Path 'build/Release/games') { Copy-Item 'build/Release/games' $game -Recurse }
           Copy-Item 'tools/commands/COMPARE_FPS_WALL_CACHE.bat' (Join-Path $root 'tools/commands/')
           Copy-Item 'tools/compare_fps_wall_cache.py' (Join-Path $root 'tools/')
+          foreach ($file in @('dist/RetroFPS/retro_fps_sector_demo.exe', 'dist/RetroFPS/SDL3.dll', 'VERSION', 'tools/commands/COMPARE_FPS_WALL_CACHE.bat', 'tools/compare_fps_wall_cache.py')) {
+            if ((Get-Item -ErrorAction Stop (Join-Path $root $file)).Length -le 0) { throw "Empty kit file: $file" }
+          }
           @'
           RETRO FPS FACTORY — WALL CACHE A/B BENCHMARK
 
