@@ -28,10 +28,13 @@ def read_csv(path):
             raise ValueError(f"{path}: non-finite benchmark value")
         if values["elapsed_s"] <= 0 or values["frames"] <= 0 or values["average_fps"] <= 0:
             raise ValueError(f"{path}: invalid elapsed time, frame count, or FPS")
+        if not values["frames"].is_integer():
+            raise ValueError(f"{path}: fractional frame count")
+        # Each interval reports milliseconds per frame, even when FPS varies.
         for key in weighted:
             if values[key] < 0:
                 raise ValueError(f"{path}: negative timing")
-            weighted[key] += values["elapsed_s"] * values[key]
+            weighted[key] += values["frames"] * values[key]
         totals["elapsed_s"] += values["elapsed_s"]
         totals["frames"] += int(values["frames"])
     if totals["elapsed_s"] < 24 or totals["frames"] < 50:
@@ -43,7 +46,7 @@ def read_csv(path):
         "weighted_average_fps": round(totals["frames"] / totals["elapsed_s"], 3),
     }
     for key, value in weighted.items():
-        result[key] = round(value / totals["elapsed_s"], 3)
+        result[key] = round(value / totals["frames"], 3)
     return result
 
 
@@ -77,7 +80,7 @@ def compare(baseline_csv, cached_csv, baseline_log, cached_log):
     def pct(before, after):
         return round((after / before - 1.0) * 100.0, 2) if before else None
     return {
-        "comparison": "same executable, seed, device, resolution, and swap interval",
+        "comparison": "matching device and starting context; identical gameplay workload is not verified",
         "wall_cache": {"baseline": "disabled", "candidate": "enabled"},
         "baseline": baseline,
         "cached": cached,

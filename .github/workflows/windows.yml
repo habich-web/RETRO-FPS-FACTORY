@@ -47,6 +47,52 @@ jobs:
             build/Release/assets
             build/Release/games
           if-no-files-found: error
+      - name: Check wall-cache timing calculations
+        run: python -m unittest discover -s tools -p "test_compare_fps_wall_cache.py" -v
+      - name: Assemble local wall-cache A/B benchmark kit
+        shell: pwsh
+        run: |
+          $root = Join-Path $PWD 'benchmark-kit'
+          $game = Join-Path $root 'dist/RetroFPS'
+          New-Item -ItemType Directory -Force -Path $game, (Join-Path $root 'tools/commands') | Out-Null
+          Copy-Item 'build/Release/retro_fps_sector_demo.exe' $game
+          Copy-Item 'build/Release/SDL3.dll' $game
+          Copy-Item 'VERSION' $root
+          if (Test-Path 'build/Release/assets') { Copy-Item 'build/Release/assets' $game -Recurse }
+          if (Test-Path 'build/Release/games') { Copy-Item 'build/Release/games' $game -Recurse }
+          Copy-Item 'tools/commands/COMPARE_FPS_WALL_CACHE.bat' (Join-Path $root 'tools/commands/')
+          Copy-Item 'tools/compare_fps_wall_cache.py' (Join-Path $root 'tools/')
+          Copy-Item 'tools/fixed_cache_sweep.py' (Join-Path $root 'tools/')
+          Copy-Item 'tools/commands/FIXED_CACHE_SWEEP.bat' (Join-Path $root 'tools/commands/')
+          foreach ($file in @('tools/fixed_cache_sweep.py', 'tools/commands/FIXED_CACHE_SWEEP.bat', 'dist/RetroFPS/retro_fps_sector_demo.exe', 'dist/RetroFPS/SDL3.dll', 'VERSION', 'tools/commands/COMPARE_FPS_WALL_CACHE.bat', 'tools/compare_fps_wall_cache.py')) {
+            if ((Get-Item -ErrorAction Stop (Join-Path $root $file)).Length -le 0) { throw "Empty kit file: $file" }
+          }
+          @'
+          RETRO FPS FACTORY — WALL CACHE A/B BENCHMARK
+
+          1. Extract this ZIP to a writable folder.
+          2. For matched render timing, double-click tools\commands\FIXED_CACHE_SWEEP.bat.
+             It runs four rotations (off/on/on/off), saving reports\fixed_cache_sweep.json.
+             Negative frame_time_change_percent means faster rendering.
+             This excludes gameplay, input and audio. It does not establish visual equivalence.
+
+          Alternatively, for interactive gameplay measurements:
+             Open tools\\commands and double-click COMPARE_FPS_WALL_CACHE.bat.
+          3. Wait for two 30-second gameplay captures to finish.
+          4. Read reports\\fps_cache_comparison.json.
+
+          The test uses the same executable, seed, resolution and swap interval.
+          It changes only the optional wall-array cache switch.
+          The cache stays disabled in normal gameplay unless separately approved.
+          Python 3.9+ must be installed and available as the 'python' command.
+          Antivirus remains enabled; do not bypass security warnings.
+          '@ | Set-Content -Encoding utf8 (Join-Path $root 'README_BENCHMARK.txt')
+      - name: Upload local wall-cache A/B benchmark kit
+        uses: actions/upload-artifact@v4
+        with:
+          name: FPS-Wall-Cache-AB-Benchmark-Kit
+          path: benchmark-kit/
+          if-no-files-found: error
       - name: Measure cathedral visibility
         id: cathedral
         env:
