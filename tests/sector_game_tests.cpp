@@ -35,8 +35,81 @@ int main(){
  auto p=g.player;g.actors.push_back({{p.x+2,p.y},ActorType::Enemy,25,true,0});
  assert(fire(g));assert(g.ammo==59);assert(g.kills==1);assert(!g.actors[0].active);
  assert(!fire(g));for(int i=0;i<5;++i)tick(g,.05);assert(fire(g));
+ // Invalid weapon indices must be rejected before touching any combat state.
+ for(int invalidWeapon : {-1,2}){
+  auto invalid=newGame(42);
+  invalid.weapon=invalidWeapon;
+  invalid.lastShotHit=true;
+  invalid.fireCooldown=.23;
+  invalid.reloadTimer=.31;
+  invalid.recoil=.42;
+  invalid.muzzleFlash=.17;
+  const int ammoBefore=invalid.ammo;
+  const auto weaponAmmoBefore=invalid.weaponAmmo;
+  const auto magazinesBefore=invalid.magazines;
+  const double cooldownBefore=invalid.fireCooldown;
+  const double reloadBefore=invalid.reloadTimer;
+  const double recoilBefore=invalid.recoil;
+  const double flashBefore=invalid.muzzleFlash;
+  const bool hitBefore=invalid.lastShotHit;
+  const auto actorsBefore=invalid.actors;
+  assert(!fire(invalid));
+  assert(invalid.ammo==ammoBefore);
+  assert(invalid.weaponAmmo==weaponAmmoBefore);
+  assert(invalid.magazines==magazinesBefore);
+  assert(invalid.fireCooldown==cooldownBefore);
+  assert(invalid.reloadTimer==reloadBefore);
+  assert(invalid.recoil==recoilBefore);
+  assert(invalid.muzzleFlash==flashBefore);
+  assert(invalid.lastShotHit==hitBefore);
+  assert(invalid.actors.size()==actorsBefore.size());
+  for(size_t i=0;i<actorsBefore.size();++i){
+   const auto& a=invalid.actors[i];const auto& b=actorsBefore[i];
+   assert(a.position.x==b.position.x&&a.position.y==b.position.y);
+   assert(a.type==b.type&&a.health==b.health&&a.active==b.active);
+   assert(a.cooldown==b.cooldown&&a.alertTimer==b.alertTimer&&a.hitReaction==b.hitReaction);
+  }
+ }
+ // Both supported weapon slots remain usable.
+ {
+  auto secondary=newGame(42);selectWeapon(secondary,1);
+  const int ammoBefore=secondary.ammo, reserveBefore=secondary.weaponAmmo[1], magazineBefore=secondary.magazines[1];
+  assert(fire(secondary));
+  assert(secondary.ammo==ammoBefore-1);
+  assert(secondary.weaponAmmo[1]==reserveBefore-1);
+  assert(secondary.magazines[1]==magazineBefore-1);
+  assert(secondary.fireCooldown>0&&secondary.muzzleFlash>0&&secondary.recoil>0);
+ }
  g.health=60;g.actors.push_back({p,ActorType::Health,1,true,0});collect(g);assert(g.health==90&&g.pickups==1);
  g.actors.push_back({p,ActorType::Ammo,1,true,0});int ammo=g.ammo;collect(g);assert(g.ammo==ammo+20&&g.pickups==2);
+ // Direct door updates reject non-finite/negative elapsed time without changing portals.
+ {
+  auto guarded=newGame(42);assert(!guarded.doors.empty());
+  const auto initialDoor=guarded.doors.front();
+  const int room=initialDoor.room,wall=initialDoor.wall,other=initialDoor.otherRoom,otherWall=initialDoor.otherWall;
+  const int nearBefore=guarded.world.rooms[room].walls[wall].neighbor;
+  const int farBefore=guarded.world.rooms[other].walls[otherWall].neighbor;
+  for(double invalidDt : {std::numeric_limits<double>::quiet_NaN(),inf,-inf,-1.}){
+   updateDoors(guarded,invalidDt);
+   assert(guarded.doors.front().openness==initialDoor.openness);
+   assert(std::isfinite(guarded.doors.front().openness));
+   assert(guarded.world.rooms[room].walls[wall].neighbor==nearBefore);
+   assert(guarded.world.rooms[other].walls[otherWall].neighbor==farBefore);
+  }
+  // Zero elapsed time still refreshes reciprocal portal state from openness.
+  guarded.doors.front().openness=.92;
+  updateDoors(guarded,0.);
+  assert(guarded.world.rooms[room].walls[wall].neighbor==other);
+  assert(guarded.world.rooms[other].walls[otherWall].neighbor==room);
+  guarded.doors.front().openness=initialDoor.openness;
+  updateDoors(guarded,0.);
+  assert(guarded.world.rooms[room].walls[wall].neighbor==nearBefore);
+  assert(guarded.world.rooms[other].walls[otherWall].neighbor==farBefore);
+  guarded.doors.front().open=true;
+  updateDoors(guarded,.1);
+  assert(guarded.doors.front().openness>initialDoor.openness);
+  assert(std::isfinite(guarded.doors.front().openness));
+ }
  // v0.10.5: deterministic reciprocal doors, two weapons, enemy variants and completion.
  for(unsigned seed=0;seed<200;++seed){auto d=newGame(seed);assert(structurallyConnected(d));assert(!d.doors.empty());
  for(const auto& door:d.doors){assert(!door.open);assert(d.world.rooms[door.room].walls[door.wall].neighbor==-1);assert(d.world.rooms[door.otherRoom].walls[door.otherWall].neighbor==-1);}
