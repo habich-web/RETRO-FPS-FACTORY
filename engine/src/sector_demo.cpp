@@ -1566,8 +1566,11 @@ void architecture(const sector::World& world,const sector::Room& r,size_t index,
   // Opt-in experiment: reduce decorative pilasters only; retain roofs and walls.
   const char* detailLod=std::getenv("RETRO_FPS_DETAIL_LOD");
   const bool distantDetail=detailLod && std::strcmp(detailLod,"1")==0 && distanceSquared>40.*40.;
-  const int count=std::min(distantDetail?1:4,std::max(1,int(len/4.0)));
-  for(int k=1;k<=count;++k){double t=double(k)/(count+1);sector::V center=wall.a+d*t;
+  const int count=std::min(4,std::max(1,int(len/4.0)));
+  for(int k=1;k<=count;++k){
+   // Keep the surviving pilaster at its original position across LOD transitions.
+   if(distantDetail && k!=(count+1)/2)continue;
+   double t=double(k)/(count+1);sector::V center=wall.a+d*t;
    double base=r.floorAt(center),height=r.ceil-base;if(height<2.4)continue;
    const double width=.15+double((theme>>(k%16))&3)*.025;
    for(int tier=0;tier<3;++tier){double bottom=tier==0?base+.02:tier==1?base+.34:r.ceil-.38;
