@@ -104,6 +104,8 @@ int main(){
   const auto magazinesBefore=invalid.magazines;
   const auto cooldownBefore=invalid.fireCooldown,recoilBefore=invalid.recoil,flashBefore=invalid.muzzleFlash;
   const auto actorsBefore=invalid.actors;const auto reloadBefore=invalid.reloadTimer;
+  const auto impactBefore=invalid.impactFlash;
+  const auto healthBefore=invalid.health,killsBefore=invalid.kills;
   assert(!fire(invalid));
   assert(invalid.ammo==ammoBefore&&invalid.weaponAmmo==weaponAmmoBefore&&invalid.magazines==magazinesBefore);
   assert(invalid.fireCooldown==cooldownBefore&&invalid.recoil==recoilBefore&&invalid.muzzleFlash==flashBefore);
@@ -113,6 +115,7 @@ int main(){
   assert(invalid.actors[0].type==actorsBefore[0].type&&invalid.actors[0].cooldown==actorsBefore[0].cooldown);
   assert(invalid.actors[0].hitReaction==actorsBefore[0].hitReaction&&invalid.actors[0].alertTimer==actorsBefore[0].alertTimer);
   assert(invalid.lastShotHit);
+  assert(invalid.impactFlash==impactBefore&&invalid.health==healthBefore&&invalid.kills==killsBefore);
  }
  // Both supported weapon slots continue to fire normally.
  for(int validWeapon : {0,1}){
