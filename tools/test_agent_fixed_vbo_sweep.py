@@ -49,6 +49,10 @@ class VboSweepTests(unittest.TestCase):
         counters = [None, telemetry(LINE, True), telemetry(LINE, True), None]
         report = summarize(runs, counters, "a"*64)
         self.assertEqual(report["frame_time_change_percent"], -50.0)
+        self.assertFalse(report["software_renderer_detected"])
+        for renderer in ("llvmpipe (LLVM)", "GDI Generic", "Google SwiftShader", "softpipe"):
+            software_runs = [((renderer, key[1], key[2]), times) for _, times in runs]
+            self.assertTrue(summarize(software_runs, counters, "a"*64)["software_renderer_detected"])
         self.assertFalse(report["promotion_authorized"])
         self.assertFalse(report["visual_equivalence_verified"])
         with self.assertRaises(ValueError):
