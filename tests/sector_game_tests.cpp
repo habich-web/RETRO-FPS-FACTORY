@@ -62,7 +62,6 @@ int main(){
  d.player=d.world.goal;tick(d,.016);assert(d.completed);
  }
  std::puts("sector game deterministic spawns, shooting, cooldown, health, ammo, tick: passed");
-}
 
  // Invalid weapon indices must fail before touching any combat or actor state.
  for(int invalidWeapon : {-1,2}){
@@ -86,4 +85,4 @@ int main(){
   assert(fire(valid));assert(valid.ammo==ammoBefore-1);
   assert(valid.weaponAmmo[validWeapon]==weaponAmmoBefore-1);
   assert(valid.magazines[validWeapon]==magBefore-1);
- }
+}
