@@ -6441,10 +6441,23 @@ const bool isolateCathedralArchitecture=[](){
 if(sectorOrnamentVisible && !isolateCathedralArchitecture && isolatePass!="decoration"){
  const char* ornamentRoomFilter=std::getenv("RETRO_FPS_ORNAMENT_ROOM");
  const std::string ornamentRoomSelection=ornamentRoomFilter?ornamentRoomFilter:"";
+ const char* farCull=std::getenv("RETRO_FPS_ARCH_FAR_CULL");
+ const bool farCullEnabled=farCull && std::strcmp(farCull,"1")==0;
  for(size_t roomIndex=0;roomIndex<w.rooms.size();++roomIndex){
   if(ornamentRoomFilter && ornamentRoomSelection!=std::to_string(roomIndex))continue;
   const auto& ornamentRoom=w.rooms[roomIndex];
   const double distance2=sector::len2(ornamentRoom.center-p);
+  // Horizontal bounds only: skip rooms wholly beyond the projection far distance.
+  // Extra margin covers ordinary architectural protrusions; opt-in experiment.
+  if(farCullEnabled && !ornamentRoomFilter && distance2>120.*120.){
+   double radius2=0.;
+   for(const auto& wall:ornamentRoom.walls){
+    radius2=std::max({radius2,sector::len2(wall.a-ornamentRoom.center),sector::len2(wall.b-ornamentRoom.center)});
+   }
+   // A far plane is view-depth, not radial distance: do not use 120 as a radial cutoff.
+   const double radialLimit=120.*std::sqrt(1.+std::pow(top/nearPlane,2)*(1.+aspect*aspect));
+   if(std::sqrt(distance2)>radialLimit+std::sqrt(radius2)+20.)continue;
+  }
   // Apply the existing distance policy before per-room lighting and GL state queries.
   // Canopies and adaptive vaults own the roof even at the far end of a sight line.
   if(ornamentRoom.walls.size()<3 || (distance2>70.*70. &&
