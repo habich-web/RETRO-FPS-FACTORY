@@ -6301,7 +6301,7 @@ if(verbosePortalAudit() && hasValidPortalNeighbor && int(i)<resolvedWallNeighbor
    wall.lintel>0.0?wall.lintel:
    (reciprocalLintelFound && reciprocalLintel>0.0?
      reciprocalLintel:portalSharedCeiling));
- if(reciprocalLintelFound && ((wall.lintel<=0.0)!=(reciprocalLintel<=0.0)))
+ if(verbosePortalAudit() && reciprocalLintelFound && ((wall.lintel<=0.0)!=(reciprocalLintel<=0.0)))
   std::fprintf(stderr,
    "PORTAL_ENVELOPE_ASYMMETRY: room=%zu neighbor=%d wall=%zu "
    "lintel=%.3f reciprocal_lintel=%.3f\n",
@@ -6313,7 +6313,7 @@ if(verbosePortalAudit() && hasValidPortalNeighbor && int(i)<resolvedWallNeighbor
  const double portalSpan=std::sqrt(sector::len2(wall.b-wall.a));
  const double apertureHeight=portalTop-portalFloor;
  const double upperStep=std::max(r.ceil,portalOther.ceil)-portalSharedCeiling;
- std::fprintf(stderr,
+ if(verbosePortalAudit())std::fprintf(stderr,
   "PORTAL_VISIBLE_ENVELOPE: room=%zu neighbor=%d wall=%zu "
   "span=%.3f floor=%.3f aperture_top=%.3f aperture_height=%.3f "
   "room_ceil=%.3f neighbor_ceil=%.3f ceiling_step=%.3f "
