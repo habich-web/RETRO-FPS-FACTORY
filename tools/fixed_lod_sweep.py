@@ -1,0 +1,61 @@
+"""Compare experimental architecture LOD with default rendering, not gameplay."""
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+from fixed_cache_sweep import ROOT, GAME, FRAMES, parse
+
+FLAGS = ("RETRO_FPS_DETAIL_LOD", "RETRO_FPS_VAULT_LOD", "RETRO_FPS_ARCH_FAR_CULL")
+
+def compare(runs):
+    if len(runs) != 4:
+        raise ValueError("Expected four rotations")
+    if any(key[:2] != runs[0][0][:2] for key, _ in runs):
+        raise ValueError("Device or camera mismatch")
+    if runs[0][0][2] != runs[3][0][2] or runs[1][0][2] != runs[2][0][2]:
+        raise ValueError("Geometry differs within same setting")
+    totals = [sum(times) for _, times in runs]
+    if any(len(times) != FRAMES or any(not math.isfinite(t) or t <= 0 for t in times) for _, times in runs):
+        raise ValueError("Invalid frame times")
+    off, on = totals[0]+totals[3], totals[1]+totals[2]
+    if not all(math.isfinite(t) and t > 0 for t in (off,on)):
+        raise ValueError("Invalid totals")
+    counts = [sum(key[2]) for key, _ in runs]
+    change = 100*(on/off-1)
+    if not math.isfinite(change):
+        raise ValueError("Invalid timing change")
+    return dict(mode="fixed camera, rendering only", flags=FLAGS, order=["off","on","on","off"],
+                frames_per_run=FRAMES, baseline_ms_per_frame=off/(2*FRAMES),
+                lod_ms_per_frame=on/(2*FRAMES), frame_time_change_percent=change,
+                architecture_primitives_per_rotation=counts, device=runs[0][0][0], context=runs[0][0][1])
+
+def main():
+    report = ROOT / "reports" / "fixed_lod_sweep.json"
+    report.parent.mkdir(exist_ok=True)
+    report.unlink(missing_ok=True)
+    exe = GAME / "retro_fps_sector_demo.exe"
+    def identity():
+        return hashlib.sha256(exe.read_bytes()).hexdigest()
+    before = identity()
+    runs = []
+    with TemporaryDirectory() as folder:
+        for i, enabled in enumerate((False,True,True,False)):
+            env = {k:v for k,v in os.environ.items() if not k.upper().startswith("RETRO_FPS_")}
+            if enabled:
+                env.update(dict.fromkeys(FLAGS,"1"))
+            path = Path(folder) / f"{i}.csv"
+            result = subprocess.run([str(exe),"--seed","18484","--regression-frames",str(FRAMES),"--regression-csv",str(path)],
+                                    cwd=GAME,env=env,check=True,timeout=300,capture_output=True)
+            runs.append(parse(path,result.stderr.decode(errors="replace"),False))
+    if identity() != before:
+        raise ValueError("Executable changed during benchmark")
+    summary = compare(runs)
+    summary["executable_sha256"] = before
+    report.write_text(json.dumps(summary,indent=2)+"\n",encoding="utf-8")
+    print(json.dumps(summary,indent=2))
+
+if __name__ == "__main__":
+    main()
