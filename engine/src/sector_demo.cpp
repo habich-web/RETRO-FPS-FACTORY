@@ -8726,7 +8726,9 @@ if(regressionFrames>0){
  const double sweepPitch=cathedralSweep?capturePitchDegrees*3.14159265358979323846/180.:0.;
  reportBenchmarkContext(cathedralSweep?"cathedral-sweep":"fixed-regression",sweepPitch);
  if(cathedralSweep)std::fprintf(stderr,"Renderer: %s, GL %s\n",glGetString(GL_RENDERER),glGetString(GL_VERSION));
+ std::uint64_t measuredArrayBatchesStart=cachedWallArrayBatches;
  for(int frame=(cathedralSweep && quickSweep ? -2 : -60);frame<regressionFrames;++frame){
+  if(frame==0)measuredArrayBatchesStart=cachedWallArrayBatches;
   SDL_PumpEvents();
   const int pose=frame<0?0:frame;
   game.yaw=sector::wrappedYaw(initialYaw+6.283185307179586*double(pose)/regressionFrames);
@@ -8786,7 +8788,7 @@ if(regressionFrames>0){
    <<frameRenderCounters.submissions<<','<<frameRenderCounters.architecturalPrimitives<<'\n';
  }
  if(cachedWallArraysEnabled())std::fprintf(stderr,"CACHED_WALL_ARRAY_SWEEP: batches=%llu\n",
-   static_cast<unsigned long long>(cachedWallArrayBatches));
+   static_cast<unsigned long long>(cachedWallArrayBatches-measuredArrayBatchesStart));
  out.flush();const bool ok=bool(out);
  sound.close();SDL_GL_DestroyContext(ctx);SDL_DestroyWindow(win);SDL_Quit();
  return ok?0:74;
