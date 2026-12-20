@@ -11,6 +11,15 @@ from fixed_cache_sweep import ROOT, GAME, FRAMES, parse
 
 FLAGS = ("RETRO_FPS_DETAIL_LOD", "RETRO_FPS_VAULT_LOD", "RETRO_FPS_ARCH_FAR_CULL")
 
+VARIANTS = {'all': FLAGS, 'detail': FLAGS[:1], 'vault': FLAGS[1:2],
+            'far': FLAGS[2:], 'combined': FLAGS + ('RETRO_FPS_CACHED_WALL_ARRAYS',)}
+
+def rotation_environment(source, variant, enabled):
+    env = {k:v for k,v in source.items() if not k.upper().startswith("RETRO_FPS_")}
+    if enabled:
+        env.update(dict.fromkeys(VARIANTS[variant], "1"))
+    return env
+
 def compare(runs):
     if len(runs) != 4:
         raise ValueError("Expected four rotations")
@@ -37,8 +46,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--variant', choices=('all','detail','vault','far','combined'), default='all')
     variant = parser.parse_args().variant
-    selected = {'all': FLAGS, 'detail': FLAGS[:1], 'vault': FLAGS[1:2],
-                'far': FLAGS[2:], 'combined': FLAGS + ('RETRO_FPS_CACHED_WALL_ARRAYS',)}[variant]
+    selected = VARIANTS[variant]
     report = ROOT / 'reports' / ('fixed_lod_sweep.json' if variant == 'all' else f'fixed_lod_{variant}.json')
     report.parent.mkdir(exist_ok=True)
     report.unlink(missing_ok=True)
@@ -49,9 +57,7 @@ def main():
     runs = []
     with TemporaryDirectory() as folder:
         for i, enabled in enumerate((False,True,True,False)):
-            env = {k:v for k,v in os.environ.items() if not k.upper().startswith("RETRO_FPS_")}
-            if enabled:
-                env.update(dict.fromkeys(selected,"1"))
+            env = rotation_environment(os.environ, variant, enabled)
             path = Path(folder) / f"{i}.csv"
             result = subprocess.run([str(exe),"--seed","18484","--regression-frames",str(FRAMES),"--regression-csv",str(path)],
                                     cwd=GAME,env=env,check=True,timeout=300,capture_output=True)
