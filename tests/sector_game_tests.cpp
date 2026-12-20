@@ -37,6 +37,34 @@ int main(){
  assert(!fire(g));for(int i=0;i<5;++i)tick(g,.05);assert(fire(g));
  g.health=60;g.actors.push_back({p,ActorType::Health,1,true,0});collect(g);assert(g.health==90&&g.pickups==1);
  g.actors.push_back({p,ActorType::Ammo,1,true,0});int ammo=g.ammo;collect(g);assert(g.ammo==ammo+20&&g.pickups==2);
+ // Direct door updates reject non-finite/negative elapsed time without changing portals.
+ {
+  auto guarded=newGame(42);assert(!guarded.doors.empty());
+  const auto initialDoor=guarded.doors.front();
+  const int room=initialDoor.room,wall=initialDoor.wall,other=initialDoor.otherRoom,otherWall=initialDoor.otherWall;
+  const int nearBefore=guarded.world.rooms[room].walls[wall].neighbor;
+  const int farBefore=guarded.world.rooms[other].walls[otherWall].neighbor;
+  for(double invalidDt : {std::numeric_limits<double>::quiet_NaN(),inf,-inf,-1.}){
+   updateDoors(guarded,invalidDt);
+   assert(guarded.doors.front().openness==initialDoor.openness);
+   assert(std::isfinite(guarded.doors.front().openness));
+   assert(guarded.world.rooms[room].walls[wall].neighbor==nearBefore);
+   assert(guarded.world.rooms[other].walls[otherWall].neighbor==farBefore);
+  }
+  // Zero elapsed time still refreshes reciprocal portal state from openness.
+  guarded.doors.front().openness=.92;
+  updateDoors(guarded,0.);
+  assert(guarded.world.rooms[room].walls[wall].neighbor==other);
+  assert(guarded.world.rooms[other].walls[otherWall].neighbor==room);
+  guarded.doors.front().openness=initialDoor.openness;
+  updateDoors(guarded,0.);
+  assert(guarded.world.rooms[room].walls[wall].neighbor==nearBefore);
+  assert(guarded.world.rooms[other].walls[otherWall].neighbor==farBefore);
+  guarded.doors.front().open=true;
+  updateDoors(guarded,.1);
+  assert(guarded.doors.front().openness>initialDoor.openness);
+  assert(std::isfinite(guarded.doors.front().openness));
+ }
  // v0.10.5: deterministic reciprocal doors, two weapons, enemy variants and completion.
  for(unsigned seed=0;seed<200;++seed){auto d=newGame(seed);assert(structurallyConnected(d));assert(!d.doors.empty());
  for(const auto& door:d.doors){assert(!door.open);assert(d.world.rooms[door.room].walls[door.wall].neighbor==-1);assert(d.world.rooms[door.otherRoom].walls[door.otherWall].neighbor==-1);}
