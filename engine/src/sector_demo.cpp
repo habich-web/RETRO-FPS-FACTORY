@@ -6082,7 +6082,9 @@ if(hasValidPortalNeighbor){
   }
   // A zero-face seam with eligible masonry is a distinct diagnostic
   // from an intentional full-height portal. Report it in the capture log.
-  if(spandrelEligibleIntervals>0 && spandrelFaces==0){
+  // Keep high-volume portal diagnostics out of ordinary gameplay. The
+  // explicit portal-audit mode still retains this warning for visual captures.
+  if(verbosePortalAudit() && spandrelEligibleIntervals>0 && spandrelFaces==0){
    std::fprintf(stderr,
     "PORTAL_SPANDREL_COVERAGE_WARNING: room=%zu neighbor=%d eligible=%u submerged=%u rejected=%u invalid=%u span=%.3f reason=no_masonry_faces\n",
     i,resolvedWallNeighbor,spandrelEligibleIntervals,
