@@ -14,6 +14,14 @@ class RendererVisibility(unittest.TestCase):
   self.assertIn('verify_renderer_visibility.py',s)
  def test_version_identity(self):
   self.assertIn('RETRO FPS FACTORY 2.59.170',(ROOT/'engine/src/sector_demo.cpp').read_text())
+ def test_manual_gameplay_benchmark_clears_inherited_diagnostics(self):
+  launcher=(ROOT/'tools/commands/BENCHMARK_FPS.bat').read_text()
+  for name in ('RETRO_FPS_PORTAL_AUDIT','RETRO_FPS_PORTAL_STEP_AUDIT',
+               'RETRO_FPS_GEOMETRY_PROBE','RETRO_FPS_SURFACE_OWNER_PROBE',
+               'RETRO_FPS_WALL_AUDIT','RETRO_FPS_ROOF_RAY_PROBE'):
+   self.assertIn('set "'+name+'="',launcher)
+  self.assertLess(launcher.index('set "RETRO_FPS_PORTAL_AUDIT="'),
+                  launcher.index('"%EXE%"'))
  def test_per_frame_portal_envelope_logs_are_opt_in(self):
   source=(ROOT/'engine/src/sector_demo.cpp').read_text()
   start=source.index('if(verbosePortalAudit() && hasValidPortalNeighbor && int(i)<resolvedWallNeighbor){')
