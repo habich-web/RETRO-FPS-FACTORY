@@ -59,5 +59,9 @@ python "tools\verify_auto_fps.py" "reports\retro_fps_sector_fps.csv"
 if errorlevel 1 (echo ERROR: FPS report verification failed. & exit /b 1)
 python "tools\summarize_fps_benchmark.py" "reports\retro_fps_sector_fps.csv" --json-output "reports\fps_summary.json"
 if errorlevel 1 (echo ERROR: FPS summary generation failed. & exit /b 1)
+findstr /B /C:"FPS_FRAME_DISTRIBUTION:" "reports\fps_benchmark_stdout.log" > "reports\fps_frame_distribution.txt"
+if errorlevel 1 (echo ERROR: Missing per-frame distribution evidence. & exit /b 1)
+findstr /C:"median_ms=" /C:"p95_ms=" /C:"one_percent_low_fps=" "reports\fps_frame_distribution.txt" >nul
+if errorlevel 1 (echo ERROR: Incomplete per-frame distribution evidence. & exit /b 1)
 echo PASS: Fresh benchmark CSV and summary verified and ready for capture ZIP.
 exit /b 0
