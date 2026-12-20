@@ -1,4 +1,5 @@
 #include <limits>
+#include <cstddef>
 #include "architectural_connections.hpp"
 #include "release_identity.h"
 #include <random>
@@ -1109,11 +1110,35 @@ bool cachedWallArraysEnabled(){
 void reportWallVboCapability(){
  const char* enabled=std::getenv("RETRO_FPS_WALL_VBO_PROBE");
  if(!enabled||std::strcmp(enabled,"1")!=0)return;
- const bool available=SDL_GL_GetProcAddress("glGenBuffers")&&
-  SDL_GL_GetProcAddress("glBindBuffer")&&SDL_GL_GetProcAddress("glBufferData")&&
-  SDL_GL_GetProcAddress("glDeleteBuffers");
- std::fprintf(stderr,"WALL_VBO_CAPABILITY: entry_points=%s (allocation not tested)\n",
-  available?"available":"unavailable");
+ using Gen=void (APIENTRY *)(GLsizei,GLuint*);
+ using Bind=void (APIENTRY *)(GLenum,GLuint);
+ using Data=void (APIENTRY *)(GLenum,std::ptrdiff_t,const void*,GLenum);
+ using Delete=void (APIENTRY *)(GLsizei,const GLuint*);
+ const auto gen=reinterpret_cast<Gen>(SDL_GL_GetProcAddress("glGenBuffers"));
+ const auto bind=reinterpret_cast<Bind>(SDL_GL_GetProcAddress("glBindBuffer"));
+ const auto data=reinterpret_cast<Data>(SDL_GL_GetProcAddress("glBufferData"));
+ const auto del=reinterpret_cast<Delete>(SDL_GL_GetProcAddress("glDeleteBuffers"));
+ if(!gen||!bind||!data||!del){
+  std::fprintf(stderr,"WALL_VBO_CAPABILITY: entry_points=unavailable\n");return;
+ }
+ constexpr GLenum arrayBuffer=0x8892,arrayBinding=0x8894,staticDraw=0x88E4;
+ GLint previous=0;
+ if(glGetError()!=GL_NO_ERROR){std::fprintf(stderr,"WALL_VBO_CAPABILITY: preexisting_error\n");return;}
+ glGetIntegerv(arrayBinding,&previous);
+ if(glGetError()!=GL_NO_ERROR){std::fprintf(stderr,"WALL_VBO_CAPABILITY: binding_query_failed\n");return;}
+ GLuint buffer=0;gen(1,&buffer);
+ bool ok=glGetError()==GL_NO_ERROR&&buffer!=0;
+ if(ok){
+  bind(arrayBuffer,buffer);
+  ok=glGetError()==GL_NO_ERROR;
+  if(ok){const float sample[3]={0.f,0.f,0.f};
+   data(arrayBuffer,sizeof(sample),sample,staticDraw);
+   ok=glGetError()==GL_NO_ERROR;}
+ }
+ bind(arrayBuffer,static_cast<GLuint>(previous));
+ if(glGetError()!=GL_NO_ERROR)ok=false;
+ if(buffer){del(1,&buffer);if(glGetError()!=GL_NO_ERROR)ok=false;}
+ std::fprintf(stderr,"WALL_VBO_CAPABILITY: entry_points=available allocation=%s\n",ok?"passed":"failed");
 }
 std::uint64_t cachedWallArrayBatches=0;
 std::uint64_t cachedWallArrayVertices=0;
