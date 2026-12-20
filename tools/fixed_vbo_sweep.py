@@ -40,6 +40,8 @@ def summarize(runs, counters, digest):
     stats["executable_sha256"] = digest
     stats["device"], stats["context"], counts = runs[0][0]
     stats["architecture_counts"] = counts
+    renderer = str(stats["device"]).casefold()
+    stats["software_renderer_detected"] = any(marker in renderer for marker in ("llvmpipe", "softpipe", "gdi generic", "swiftshader", "software rasterizer"))
     stats["gpu_telemetry"] = counters
     stats["median_frame_ms"] = [statistics.median(times) for _, times in runs]
     stats["status"] = "NOT_VERIFIED"
