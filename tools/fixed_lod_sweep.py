@@ -1,4 +1,5 @@
 """Compare experimental architecture LOD with default rendering, not gameplay."""
+import argparse
 import hashlib
 import json
 import math
@@ -33,7 +34,12 @@ def compare(runs):
                 architecture_primitives_per_rotation=counts, device=runs[0][0][0], context=runs[0][0][1])
 
 def main():
-    report = ROOT / "reports" / "fixed_lod_sweep.json"
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--variant', choices=('all','detail','vault','far','combined'), default='all')
+    variant = parser.parse_args().variant
+    selected = {'all': FLAGS, 'detail': FLAGS[:1], 'vault': FLAGS[1:2],
+                'far': FLAGS[2:], 'combined': FLAGS + ('RETRO_FPS_CACHED_WALL_ARRAYS',)}[variant]
+    report = ROOT / 'reports' / ('fixed_lod_sweep.json' if variant == 'all' else f'fixed_lod_{variant}.json')
     report.parent.mkdir(exist_ok=True)
     report.unlink(missing_ok=True)
     exe = GAME / "retro_fps_sector_demo.exe"
@@ -45,14 +51,16 @@ def main():
         for i, enabled in enumerate((False,True,True,False)):
             env = {k:v for k,v in os.environ.items() if not k.upper().startswith("RETRO_FPS_")}
             if enabled:
-                env.update(dict.fromkeys(FLAGS,"1"))
+                env.update(dict.fromkeys(selected,"1"))
             path = Path(folder) / f"{i}.csv"
             result = subprocess.run([str(exe),"--seed","18484","--regression-frames",str(FRAMES),"--regression-csv",str(path)],
                                     cwd=GAME,env=env,check=True,timeout=300,capture_output=True)
-            runs.append(parse(path,result.stderr.decode(errors="replace"),False))
+            runs.append(parse(path,result.stderr.decode(errors="replace"),enabled and variant == "combined"))
     if identity() != before:
         raise ValueError("Executable changed during benchmark")
     summary = compare(runs)
+    summary["flags"] = selected
+    summary["variant"] = variant
     summary["executable_sha256"] = before
     report.write_text(json.dumps(summary,indent=2)+"\n",encoding="utf-8")
     print(json.dumps(summary,indent=2))
