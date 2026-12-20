@@ -51,6 +51,15 @@ int main(){
    assert(guarded.world.rooms[room].walls[wall].neighbor==nearBefore);
    assert(guarded.world.rooms[other].walls[otherWall].neighbor==farBefore);
   }
+  // Zero elapsed time still refreshes reciprocal portal state from openness.
+  guarded.doors.front().openness=.92;
+  updateDoors(guarded,0.);
+  assert(guarded.world.rooms[room].walls[wall].neighbor==other);
+  assert(guarded.world.rooms[other].walls[otherWall].neighbor==room);
+  guarded.doors.front().openness=initialDoor.openness;
+  updateDoors(guarded,0.);
+  assert(guarded.world.rooms[room].walls[wall].neighbor==nearBefore);
+  assert(guarded.world.rooms[other].walls[otherWall].neighbor==farBefore);
   guarded.doors.front().open=true;
   updateDoors(guarded,.1);
   assert(guarded.doors.front().openness>initialDoor.openness);
