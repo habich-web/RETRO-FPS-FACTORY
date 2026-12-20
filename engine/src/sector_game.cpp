@@ -95,7 +95,9 @@ V movePlayer(Game& g,V delta,double radius){int room=locate(g.world,g.player);do
 void collect(Game& g){for(auto& a:g.actors){if(!a.active||a.type==ActorType::Enemy||a.type==ActorType::Switch||a.type==ActorType::Cache||len2(a.position-g.player)>.7*.7)continue;
  if(a.type==ActorType::Health){if(g.health>=100)continue;g.health=std::min(100,g.health+30);}else if(a.type==ActorType::Key){++g.keys;if(g.missionKind==MissionKind::RecoverIntel)++g.intelCollected;}else {g.ammo+=20;g.weaponAmmo[0]+=15;g.weaponAmmo[1]+=5;}
  a.active=false;++g.pickups;}}
-void tick(Game& g,double dt){dt=std::clamp(dt,0.,.05);g.recoil=std::max(0.,g.recoil-dt*3.);g.muzzleFlash=std::max(0.,g.muzzleFlash-dt);g.damageFlash=std::max(0.,g.damageFlash-dt);g.impactFlash=std::max(0.,g.impactFlash-dt);g.reloadTimer=std::max(0.,g.reloadTimer-dt);g.worldTime+=dt;updateDoors(g,dt);g.fireCooldown=std::max(0.,g.fireCooldown-dt);
+void tick(Game& g,double dt){
+ if(!std::isfinite(dt))dt=0.;
+ dt=std::clamp(dt,0.,.05);g.recoil=std::max(0.,g.recoil-dt*3.);g.muzzleFlash=std::max(0.,g.muzzleFlash-dt);g.damageFlash=std::max(0.,g.damageFlash-dt);g.impactFlash=std::max(0.,g.impactFlash-dt);g.reloadTimer=std::max(0.,g.reloadTimer-dt);g.worldTime+=dt;updateDoors(g,dt);g.fireCooldown=std::max(0.,g.fireCooldown-dt);
  for(auto& a:g.actors){if(!a.active||a.type!=ActorType::Enemy)continue;a.animation+=dt*(a.kind==EnemyKind::Runner?8.:a.kind==EnemyKind::Heavy?3.:5.);a.alertTimer=std::max(0.,a.alertTimer-dt);a.cooldown=std::max(0.,a.cooldown-dt);a.patrolPhase+=dt;a.hitReaction=std::max(0.,a.hitReaction-dt);
  V d=g.player-a.position;double distance=std::sqrt(len2(d));if(distance<.001)continue;
  // Distant enemies patrol their own room instead of freezing in place.
