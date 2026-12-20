@@ -1155,7 +1155,7 @@ struct WallVboAllocation {
 class WallVboStorage {
  using Delete=void (APIENTRY *)(GLsizei,const GLuint*);
  std::vector<WallVboAllocation> allocations_;
- std::vector<std::pair<GLuint,std::vector<WallMeshVertex>>> resident_;
+ std::unordered_multimap<std::size_t,std::pair<GLuint,std::vector<WallMeshVertex>>> resident_;
  std::size_t bytes_=0;
 public:
  WallVboStorage()=default;
@@ -1225,7 +1225,12 @@ public:
  }
  // Exact content comparison prevents stale reuse even if CPU cache addresses recycle.
  GLuint findOrUpload(const std::vector<WallMeshVertex>& mesh){
-  for(const auto& item:resident_){
+  std::size_t hash=mesh.size();
+  const auto mix=[&](auto value){hash^=std::hash<decltype(value)>{}(value)+std::size_t(0x9e3779b9)+(hash<<6)+(hash>>2);};
+  for(const auto& v:mesh){for(auto x:v.position)mix(x);for(auto x:v.uv)mix(x);for(auto x:v.color)mix(x);}
+  const auto range=resident_.equal_range(hash);
+  for(auto it=range.first;it!=range.second;++it){
+   const auto& item=it->second;
    if(item.second.size()!=mesh.size())continue;
    bool equal=true;
    for(std::size_t i=0;i<mesh.size();++i){
@@ -1235,10 +1240,10 @@ public:
   }
   if(!canReserve(mesh.size()))return 0;
   try{
-   resident_.emplace_back(0,mesh);
+   const auto record=resident_.emplace(hash,std::make_pair(GLuint(0),mesh));
    const auto name=upload(mesh);
-   if(!name){resident_.pop_back();return 0;}
-   resident_.back().first=name;return name;
+   if(!name){resident_.erase(record);return 0;}
+   record->second.first=name;return name;
   }catch(...){return 0;}
  }
  std::size_t bytes()const{return bytes_;}
