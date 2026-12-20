@@ -99,6 +99,8 @@ def main():
                 [str(GAME / "retro_fps_sector_demo.exe"), "--seed", "18484",
                  "--regression-frames", str(FRAMES), "--regression-csv", str(path)],
                 cwd=GAME, env=env, check=True, timeout=300, capture_output=True)
+            if executable_hash() != identity:
+                raise ValueError("Benchmark executable changed during measurement")
             runs.append(parse(path, result.stderr.decode(errors="replace"), cached))
     if executable_hash() != identity:
         raise ValueError("Benchmark executable changed during measurement")
