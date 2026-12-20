@@ -1138,6 +1138,15 @@ bool trySubmitCachedWallArray(const std::vector<WallMeshVertex>& mesh){
 }
 // END_CACHED_WALL_ARRAY_SUBMISSION
 // Opt-in capability probe for the future GPU-resident wall cache.
+// Shared bounded allocation policy for the upcoming persistent wall buffers.
+constexpr std::size_t wallVboMaxBytes=64u*1024u*1024u;
+constexpr std::size_t wallVboMaxEntries=8192u;
+bool canReserveWallVbo(std::size_t vertices,std::size_t usedBytes,std::size_t entries){
+ return vertices>0 && vertices%4==0 && entries<wallVboMaxEntries &&
+        usedBytes<=wallVboMaxBytes &&
+        vertices<=(wallVboMaxBytes-usedBytes)/sizeof(WallMeshVertex) &&
+        vertices<=static_cast<std::size_t>(std::numeric_limits<GLsizei>::max());
+}
 void reportWallVboCapability(){
  const char* enabled=std::getenv("RETRO_FPS_WALL_VBO_PROBE");
  if(!enabled||std::strcmp(enabled,"1")!=0)return;
