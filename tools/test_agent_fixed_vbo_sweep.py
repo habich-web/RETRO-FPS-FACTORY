@@ -1,4 +1,8 @@
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+from types import SimpleNamespace
 from fixed_vbo_sweep import telemetry, summarize, FRAMES
 
 LINE = "WALL_VBO_MEASURED: batches=20 hits=15 uploaded_bytes=512 buffers=2 fallbacks=0"
@@ -23,6 +27,20 @@ class VboSweepTests(unittest.TestCase):
         self.assertEqual(telemetry(LINE.replace("uploaded_bytes=512", "uploaded_bytes=67108864"), True)["uploaded_bytes"], 67108864)
         with self.assertRaises(ValueError):
             telemetry("WALL_VBO_TOTAL_INCLUDING_WARMUP: batches=20", False)
+
+    def test_changed_executable_aborts_before_next_rotation(self):
+        from fixed_vbo_sweep import main
+        with TemporaryDirectory() as directory:
+            exe = Path(directory) / "game.exe"
+            exe.write_bytes(b"original")
+            def run(*args, **kwargs):
+                exe.write_bytes(b"changed")
+                return SimpleNamespace(stderr=b"", check_returncode=lambda: None)
+            with patch("sys.argv", ["sweep", str(exe), str(Path(directory) / "report")]), patch("fixed_vbo_sweep.subprocess.run", side_effect=run) as mocked:
+                with self.assertRaisesRegex(ValueError, "Executable changed"):
+                    main()
+                self.assertEqual(mocked.call_count, 1)
+                self.assertFalse((Path(directory) / "report" / "fixed_vbo_sweep.json").exists())
 
     def test_matched_comparison_never_promotes(self):
         key = ("device", "context", [4]*FRAMES)
