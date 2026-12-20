@@ -1557,8 +1557,14 @@ void architecture(const sector::World& world,const sector::Room& r,size_t index,
  const char* detailLod=std::getenv("RETRO_FPS_DETAIL_LOD");
  const bool detailLodEnabled=detailLod && std::strcmp(detailLod,"1")==0;
  // Room distance is invariant across all its walls.
- const bool distantDetail=detailLodEnabled && distanceSquared>40.*40.;
- const bool mediumDetail=detailLodEnabled && distanceSquared>25.*25.;
+ // Conservative lower bound: a large room may have nearby walls even when its center is far away.
+ double roomRadius=0.;
+ for(const auto& wall:r.walls){
+  roomRadius=std::max(roomRadius,std::sqrt(std::max(sector::len2(wall.a-r.center),sector::len2(wall.b-r.center))));
+ }
+ const double nearestRoomDistance=std::max(0.,std::sqrt(distanceSquared)-roomRadius);
+ const bool distantDetail=detailLodEnabled && nearestRoomDistance>40.;
+ const bool mediumDetail=detailLodEnabled && nearestRoomDistance>25.;
  // Massive layered pilasters: recessed shaft, pedestal, capital and upper cornice.
  for(size_t j=0;j<r.walls.size();++j){const auto& wall=r.walls[j];
   WallAuditScope wallOwner(static_cast<int>(index),static_cast<int>(j),wall.neighbor,"architectural_decoration");
@@ -3588,7 +3594,7 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
   // diagnostic state and audit owner. Open lazily after validation, and close
   // before perimeter geometry can change primitive type or render state.
   const char* vaultLod=std::getenv("RETRO_FPS_VAULT_LOD");
-  const int vaultLodSteps=(vaultLod && std::strcmp(vaultLod,"1")==0 && distanceSquared>40.*40.)?3:6;
+  const int vaultLodSteps=(vaultLod && std::strcmp(vaultLod,"1")==0 && nearestRoomDistance>40.)?3:6;
   bool roofBatchOpen=false;
   const auto subdivide=[&](sector::V a,sector::V b,sector::V c)->bool{
    if(!roofTriangleValid(a,b,c)){
