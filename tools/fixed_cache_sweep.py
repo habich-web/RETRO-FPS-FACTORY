@@ -1,5 +1,6 @@
 """Compare fixed-camera render times in ABBA order. No gameplay FPS claim."""
 import csv
+import hashlib
 import json
 import math
 import os
@@ -77,6 +78,14 @@ def main():
     report = ROOT / "reports" / "fixed_cache_sweep.json"
     report.parent.mkdir(exist_ok=True)
     report.unlink(missing_ok=True)
+    executable = GAME / "retro_fps_sector_demo.exe"
+    def executable_hash():
+        with executable.open("rb") as stream:
+            digest = hashlib.sha256()
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+            return digest.hexdigest()
+    identity = executable_hash()
     runs = []
     with TemporaryDirectory() as folder:
         for index, cached in enumerate((False, True, True, False)):
@@ -90,8 +99,16 @@ def main():
                 [str(GAME / "retro_fps_sector_demo.exe"), "--seed", "18484",
                  "--regression-frames", str(FRAMES), "--regression-csv", str(path)],
                 cwd=GAME, env=env, check=True, timeout=300, capture_output=True)
+            if executable_hash() != identity:
+                raise ValueError("Benchmark executable changed during measurement")
             runs.append(parse(path, result.stderr.decode(errors="replace"), cached))
-    output = json.dumps(compare(runs), indent=2)
+    if executable_hash() != identity:
+        raise ValueError("Benchmark executable changed during measurement")
+    summary = compare(runs)
+    summary["executable_sha256"] = identity
+    summary["device"] = runs[0][0][0]
+    summary["context"] = runs[0][0][1]
+    output = json.dumps(summary, indent=2)
     report.write_text(output + "\n", encoding="utf-8")
     print(output)
 
