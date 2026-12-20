@@ -1574,7 +1574,7 @@ void architecture(const sector::World& world,const sector::Room& r,size_t index,
    // Keep the surviving pilaster at its original position across LOD transitions.
    // Medium distance keeps alternating original positions; far keeps one.
    if(distantDetail && k!=(count+1)/2)continue;
-   if(mediumDetail && !distantDetail && k%2==0 && k!=(count+1)/2)continue;
+   if(mediumDetail && !distantDetail && k%2!=((count+1)/2)%2)continue;
    double t=double(k)/(count+1);sector::V center=wall.a+d*t;
    double base=r.floorAt(center),height=r.ceil-base;if(height<2.4)continue;
    const double width=.15+double((theme>>(k%16))&3)*.025;
