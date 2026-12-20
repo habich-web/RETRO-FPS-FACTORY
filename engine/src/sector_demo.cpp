@@ -3585,8 +3585,9 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
    ++acceptedRoofTriangles;
    // Fixed 6x6 triangular lattice; matching heightfield on shared edges.
    constexpr int steps=6;
+   const auto ab=b-a,ac=c-a;
    const auto point=[&](int i,int j){
-    return a+(b-a)*(double(i)/steps)+(c-a)*(double(j)/steps);
+    return a+ab*(double(i)/steps)+ac*(double(j)/steps);
    };
    if(!roofBatchOpen){auditedBegin(GL_TRIANGLES);roofBatchOpen=true;}
    for(int i=0;i<steps;++i)for(int j=0;j<steps-i;++j){
