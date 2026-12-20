@@ -47,6 +47,14 @@ if not fps_status['included']:
     sys.exit('ERROR: Fresh automatic FPS benchmark is mandatory: '+fps_status['status'])
 # Include the actual OpenGL device and display context with the CSV so the owner
 # does not need to inspect console logs or guess the graphics card/resolution.
+distribution=root/'reports'/'fps_frame_distribution.txt'
+if not distribution.is_file() or distribution.stat().st_size==0:
+    sys.exit('ERROR: Missing per-frame FPS distribution report')
+distribution_text=distribution.read_text(encoding='utf-8-sig').strip()
+if (not distribution_text.startswith('FPS_FRAME_DISTRIBUTION:') or
+    'median_ms=' not in distribution_text or 'p95_ms=' not in distribution_text or
+    'one_percent_low_fps=' not in distribution_text or '\\n' in distribution_text):
+    sys.exit('ERROR: Invalid or incomplete per-frame FPS distribution report')
 device=root/'reports'/'fps_device_info.txt'
 if not device.is_file() or device.stat().st_size==0:
     sys.exit('ERROR: Missing FPS graphics-device context report')
@@ -57,6 +65,8 @@ summary=root/'reports'/'fps_summary.json'
 if not summary.is_file() or summary.stat().st_size==0:
     sys.exit('ERROR: Missing fresh FPS summary JSON')
 now=datetime.now(timezone.utc).timestamp()
+if (now-distribution.stat().st_mtime)>180 or abs(distribution.stat().st_mtime-fps.stat().st_mtime)>180:
+    sys.exit('ERROR: FPS frame distribution does not match the fresh benchmark window')
 if (now-device.stat().st_mtime)>180 or abs(device.stat().st_mtime-fps.stat().st_mtime)>180:
     sys.exit('ERROR: FPS device context does not match the fresh benchmark window')
 if (now-summary.stat().st_mtime)>180 or abs(summary.stat().st_mtime-fps.stat().st_mtime)>180:
@@ -77,6 +87,7 @@ with ZipFile(output,'w',ZIP_DEFLATED,compresslevel=6) as z:
     if fps_status['included']:
         z.write(fps,'performance/retro_fps_sector_fps.csv')
         z.write(device,'performance/fps_device_info.txt')
+        z.write(distribution,'performance/fps_frame_distribution.txt')
         z.write(summary,'performance/fps_summary.json')
     z.writestr('performance/fps_report_status.json',json.dumps(fps_status,indent=2)+'\n')
     version=(root/'VERSION').read_text().strip()
