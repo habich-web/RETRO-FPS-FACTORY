@@ -1596,8 +1596,10 @@ void wallQuad(sector::V a,sector::V b,double lowA,double lowB,double hiA,double 
   glTexCoord2d(vertex.uv[0],vertex.uv[1]);v({vertex.position[0],-vertex.position[2]},vertex.position[1]);
  };
  if(cached){
-  if(!trySubmitWallVbo(meshKey,*cached)&&!trySubmitCachedWallArray(*cached)){
-   auditedBegin(GL_QUADS);for(const auto& vertex:*cached)submit(vertex);auditedEnd();
+  if(!trySubmitWallVbo(meshKey,*cached)){
+   if(!trySubmitCachedWallArray(*cached)){
+    auditedBegin(GL_QUADS);for(const auto& vertex:*cached)submit(vertex);auditedEnd();
+   }
   }
  }else{
  const bool retainMesh=eligible&&staticWallMeshes.canReserve(maxVertexCount);
