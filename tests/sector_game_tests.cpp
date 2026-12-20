@@ -43,7 +43,8 @@ int main(){
   const auto original=probe.doors.front();
   const auto forward=probe.world.rooms[original.room].walls[original.wall].neighbor;
   const auto reverse=probe.world.rooms[original.otherRoom].walls[original.otherWall].neighbor;
-  const double openness=original.openness;
+  probe.doors.front().open=true;probe.doors.front().openness=.5;
+  const double openness=probe.doors.front().openness;
   for(double invalidDt : {std::numeric_limits<double>::quiet_NaN(),inf,-inf}){
    updateDoors(probe,invalidDt);
    assert(std::isfinite(probe.doors.front().openness));
