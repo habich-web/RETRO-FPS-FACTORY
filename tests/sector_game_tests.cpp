@@ -109,6 +109,9 @@ int main(){
   assert(invalid.fireCooldown==cooldownBefore&&invalid.recoil==recoilBefore&&invalid.muzzleFlash==flashBefore);
   assert(invalid.reloadTimer==reloadBefore&&invalid.actors.size()==actorsBefore.size());
   assert(invalid.actors[0].health==actorsBefore[0].health&&invalid.actors[0].active==actorsBefore[0].active);
+  assert(invalid.actors[0].position.x==actorsBefore[0].position.x&&invalid.actors[0].position.y==actorsBefore[0].position.y);
+  assert(invalid.actors[0].type==actorsBefore[0].type&&invalid.actors[0].cooldown==actorsBefore[0].cooldown);
+  assert(invalid.actors[0].hitReaction==actorsBefore[0].hitReaction&&invalid.actors[0].alertTimer==actorsBefore[0].alertTimer);
   assert(invalid.lastShotHit);
  }
  // Both supported weapon slots continue to fire normally.
