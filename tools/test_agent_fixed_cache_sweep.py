@@ -36,3 +36,16 @@ class FixedSweepTests(unittest.TestCase):
     def test_invalid_time(self):
         with self.assertRaisesRegex(ValueError, "Invalid frame"):
             self.run_sample(ms="nan")
+
+    def test_compare_rejects_invalid_series(self):
+        key, valid = self.run_sample()
+        for invalid in (valid[:-1], [0.0] * FRAMES, [float('nan')] * FRAMES,
+                        [float('inf')] * FRAMES, [-1.0] * FRAMES):
+            with self.subTest(length=len(invalid), first=invalid[0]):
+                with self.assertRaisesRegex(ValueError, 'Invalid timing series'):
+                    compare([(key, valid)] * 3 + [(key, invalid)])
+
+    def test_compare_rejects_overflow(self):
+        key, _ = self.run_sample()
+        with self.assertRaisesRegex(ValueError, 'Timing total overflow'):
+            compare([(key, [1e308] * FRAMES)] * 4)
