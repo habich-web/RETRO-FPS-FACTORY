@@ -59,6 +59,21 @@ int main(){
   assert(fire(valid));assert(valid.ammo==ammo0-1);assert(valid.magazines[0]==11);}
  {auto valid=newGame(902);valid.actors.clear();valid.weapon=1;const int ammo1=valid.ammo;
   assert(fire(valid));assert(valid.ammo==ammo1-1);assert(valid.magazines[1]==5);}
+ // Invalid weapon indices must fail closed without mutating combat state.
+ for(int invalidWeapon : {-1,2}){
+  auto invalid=newGame(42);invalid.weapon=invalidWeapon;invalid.lastShotHit=true;
+  const auto ammoBefore=invalid.ammo, weaponAmmoBefore=invalid.weaponAmmo, magazinesBefore=invalid.magazines;
+  const auto cooldownBefore=invalid.fireCooldown,reloadBefore=invalid.reloadTimer;
+  const auto recoilBefore=invalid.recoil,flashBefore=invalid.muzzleFlash,impactBefore=invalid.impactFlash;
+  const auto healthBefore=invalid.health,killsBefore=invalid.kills;
+  const auto actorCount=invalid.actors.size();
+  assert(!fire(invalid));
+  assert(invalid.ammo==ammoBefore&&invalid.weaponAmmo==weaponAmmoBefore&&invalid.magazines==magazinesBefore);
+  assert(invalid.fireCooldown==cooldownBefore&&invalid.reloadTimer==reloadBefore);
+  assert(invalid.recoil==recoilBefore&&invalid.muzzleFlash==flashBefore&&invalid.impactFlash==impactBefore);
+  assert(invalid.health==healthBefore&&invalid.kills==killsBefore&&invalid.actors.size()==actorCount);
+  assert(invalid.lastShotHit);
+ }
  auto g=newGame(42);g.actors.clear();g.yaw=0;
  auto p=g.player;g.actors.push_back({{p.x+2,p.y},ActorType::Enemy,25,true,0});
  assert(fire(g));assert(g.ammo==59);assert(g.kills==1);assert(!g.actors[0].active);
