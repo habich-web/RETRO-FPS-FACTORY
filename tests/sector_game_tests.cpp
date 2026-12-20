@@ -37,6 +37,30 @@ int main(){
  assert(!fire(g));for(int i=0;i<5;++i)tick(g,.05);assert(fire(g));
  g.health=60;g.actors.push_back({p,ActorType::Health,1,true,0});collect(g);assert(g.health==90&&g.pickups==1);
  g.actors.push_back({p,ActorType::Ammo,1,true,0});int ammo=g.ammo;collect(g);assert(g.ammo==ammo+20&&g.pickups==2);
+ // Non-finite direct door delta time must preserve openness and reciprocal portal links.
+ for(double invalidDt : {std::numeric_limits<double>::quiet_NaN(),inf,-inf}){
+  auto invalid=newGame(7301);assert(!invalid.doors.empty());
+  auto& door=invalid.doors.front();
+  door.open=true;door.openness=.61;
+  invalid.world.rooms[door.room].walls[door.wall].neighbor=-1;
+  invalid.world.rooms[door.otherRoom].walls[door.otherWall].neighbor=-1;
+  const double beforeOpenness=door.openness;
+  const int beforeForward=invalid.world.rooms[door.room].walls[door.wall].neighbor;
+  const int beforeReverse=invalid.world.rooms[door.otherRoom].walls[door.otherWall].neighbor;
+  updateDoors(invalid,invalidDt);
+  assert(std::isfinite(door.openness)&&door.openness==beforeOpenness);
+  assert(invalid.world.rooms[door.room].walls[door.wall].neighbor==beforeForward);
+  assert(invalid.world.rooms[door.otherRoom].walls[door.otherWall].neighbor==beforeReverse);
+ }
+ // A normal finite positive delta still advances an open door.
+ {
+  auto valid=newGame(7302);assert(!valid.doors.empty());auto& door=valid.doors.front();
+  door.open=true;door.openness=.5;
+  const double before=door.openness;
+  updateDoors(valid,.1);
+  assert(std::isfinite(door.openness)&&door.openness>before);
+  assert(std::abs(door.openness-.68)<1e-12);
+ }
  // v0.10.5: deterministic reciprocal doors, two weapons, enemy variants and completion.
  for(unsigned seed=0;seed<200;++seed){auto d=newGame(seed);assert(structurallyConnected(d));assert(!d.doors.empty());
  for(const auto& door:d.doors){assert(!door.open);assert(d.world.rooms[door.room].walls[door.wall].neighbor==-1);assert(d.world.rooms[door.otherRoom].walls[door.otherWall].neighbor==-1);}
