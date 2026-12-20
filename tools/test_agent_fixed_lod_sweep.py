@@ -29,5 +29,22 @@ class LodSweepTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             compare(runs)
 
+class VariantTests(unittest.TestCase):
+    def test_exact_flags_and_clean_baseline(self):
+        from fixed_lod_sweep import rotation_environment
+        expected = {
+            'all': {'RETRO_FPS_DETAIL_LOD','RETRO_FPS_VAULT_LOD','RETRO_FPS_ARCH_FAR_CULL'},
+            'detail': {'RETRO_FPS_DETAIL_LOD'},
+            'vault': {'RETRO_FPS_VAULT_LOD'},
+            'far': {'RETRO_FPS_ARCH_FAR_CULL'},
+            'combined': {'RETRO_FPS_DETAIL_LOD','RETRO_FPS_VAULT_LOD','RETRO_FPS_ARCH_FAR_CULL','RETRO_FPS_CACHED_WALL_ARRAYS'},
+        }
+        source = {'PATH':'example','retro_fps_debug':'1','RETRO_FPS_CACHED_WALL_ARRAYS':'1'}
+        for variant, flags in expected.items():
+            with self.subTest(variant=variant):
+                self.assertEqual(rotation_environment(source,variant,False), {'PATH':'example'})
+                self.assertEqual(rotation_environment(source,variant,True), {'PATH':'example', **dict.fromkeys(flags,'1')})
+        self.assertEqual(source['retro_fps_debug'],'1')
+
 if __name__ == "__main__":
     unittest.main()
