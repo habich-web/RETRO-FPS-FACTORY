@@ -63,3 +63,27 @@ int main(){
  }
  std::puts("sector game deterministic spawns, shooting, cooldown, health, ammo, tick: passed");
 }
+
+ // Invalid weapon indices must fail before touching any combat or actor state.
+ for(int invalidWeapon : {-1,2}){
+  auto invalid=newGame(4242);invalid.actors.clear();
+  invalid.actors.push_back({{invalid.player.x+2,invalid.player.y},ActorType::Enemy,60,true,0});
+  invalid.weapon=invalidWeapon;invalid.lastShotHit=true;
+  const auto ammoBefore=invalid.ammo,weaponAmmoBefore=invalid.weaponAmmo,magazinesBefore=invalid.magazines;
+  const auto cooldownBefore=invalid.fireCooldown,recoilBefore=invalid.recoil,flashBefore=invalid.muzzleFlash;
+  const auto actorsBefore=invalid.actors;const auto reloadBefore=invalid.reloadTimer;
+  assert(!fire(invalid));
+  assert(invalid.ammo==ammoBefore&&invalid.weaponAmmo==weaponAmmoBefore&&invalid.magazines==magazinesBefore);
+  assert(invalid.fireCooldown==cooldownBefore&&invalid.recoil==recoilBefore&&invalid.muzzleFlash==flashBefore);
+  assert(invalid.reloadTimer==reloadBefore&&invalid.actors.size()==actorsBefore.size());
+  assert(invalid.actors[0].health==actorsBefore[0].health&&invalid.actors[0].active==actorsBefore[0].active);
+  assert(invalid.lastShotHit);
+ }
+ // Both supported weapon slots continue to fire normally.
+ for(int validWeapon : {0,1}){
+  auto valid=newGame(4243);valid.actors.clear();valid.weapon=validWeapon;
+  const int ammoBefore=valid.ammo,weaponAmmoBefore=valid.weaponAmmo[validWeapon],magBefore=valid.magazines[validWeapon];
+  assert(fire(valid));assert(valid.ammo==ammoBefore-1);
+  assert(valid.weaponAmmo[validWeapon]==weaponAmmoBefore-1);
+  assert(valid.magazines[validWeapon]==magBefore-1);
+ }
