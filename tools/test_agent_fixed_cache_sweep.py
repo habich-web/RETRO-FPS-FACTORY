@@ -36,3 +36,23 @@ class FixedSweepTests(unittest.TestCase):
     def test_invalid_time(self):
         with self.assertRaisesRegex(ValueError, "Invalid frame"):
             self.run_sample(ms="nan")
+
+    def test_report_records_executable_and_device(self):
+        import hashlib
+        import json
+        from unittest.mock import patch
+        import fixed_cache_sweep as sweep
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            game = root / 'game'
+            game.mkdir()
+            payload = b'test executable'
+            (game / 'retro_fps_sector_demo.exe').write_bytes(payload)
+            sample = self.run_sample()
+            with patch.object(sweep, 'ROOT', root), patch.object(sweep, 'GAME', game), patch.object(sweep.subprocess, 'run') as run, patch.object(sweep, 'parse', return_value=sample):
+                run.return_value.stderr = b''
+                sweep.main()
+            report = json.loads((root / 'reports' / 'fixed_cache_sweep.json').read_text())
+            self.assertEqual(report['executable_sha256'], hashlib.sha256(payload).hexdigest())
+            self.assertEqual(report['device'], sample[0][0])
+            self.assertEqual(report['context'], sample[0][1])
