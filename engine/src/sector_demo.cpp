@@ -1147,6 +1147,37 @@ bool canReserveWallVbo(std::size_t vertices,std::size_t usedBytes,std::size_t en
         vertices<=(wallVboMaxBytes-usedBytes)/sizeof(WallMeshVertex) &&
         vertices<=static_cast<std::size_t>(std::numeric_limits<GLsizei>::max());
 }
+// Explicit lifetime: callers must release buffers while their GL context is current.
+struct WallVboAllocation {
+ GLuint name=0;
+ std::size_t bytes=0;
+};
+class WallVboStorage {
+ using Delete=void (APIENTRY *)(GLsizei,const GLuint*);
+ std::vector<WallVboAllocation> allocations_;
+ std::size_t bytes_=0;
+public:
+ WallVboStorage()=default;
+ WallVboStorage(const WallVboStorage&)=delete;
+ WallVboStorage& operator=(const WallVboStorage&)=delete;
+ bool canReserve(std::size_t vertices)const{
+  return canReserveWallVbo(vertices,bytes_,allocations_.size());
+ }
+ bool retain(GLuint name,std::size_t vertices){
+  if(!name||!canReserve(vertices))return false;
+  for(const auto& entry:allocations_)if(entry.name==name)return false;
+  const auto bytes=vertices*sizeof(WallMeshVertex);
+  allocations_.push_back({name,bytes});bytes_+=bytes;return true;
+ }
+ bool releaseAll(){
+  if(allocations_.empty())return true;
+  const auto del=reinterpret_cast<Delete>(SDL_GL_GetProcAddress("glDeleteBuffers"));
+  if(!del)return false;
+  for(const auto& entry:allocations_)del(1,&entry.name);
+  allocations_.clear();bytes_=0;return true;
+ }
+ std::size_t bytes()const{return bytes_;}
+};
 void reportWallVboCapability(){
  const char* enabled=std::getenv("RETRO_FPS_WALL_VBO_PROBE");
  if(!enabled||std::strcmp(enabled,"1")!=0)return;
