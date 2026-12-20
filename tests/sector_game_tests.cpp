@@ -40,6 +40,15 @@ int main(){
  // v0.10.5: deterministic reciprocal doors, two weapons, enemy variants and completion.
  for(unsigned seed=0;seed<200;++seed){auto d=newGame(seed);assert(structurallyConnected(d));assert(!d.doors.empty());
  for(const auto& door:d.doors){assert(!door.open);assert(d.world.rooms[door.room].walls[door.wall].neighbor==-1);assert(d.world.rooms[door.otherRoom].walls[door.otherWall].neighbor==-1);}
+ // Door traversal fails closed for non-finite openness and keeps the exact finite threshold.
+ for(double malformed : {std::numeric_limits<double>::quiet_NaN(),inf,-inf}){
+  auto probe=d.doors.front();probe.openness=malformed;assert(doorBlocks(d,probe));
+ }
+ {
+  auto probe=d.doors.front();probe.openness=std::nextafter(.92,0.);assert(doorBlocks(d,probe));
+  probe.openness=.92;assert(!doorBlocks(d,probe));
+  probe.openness=1.;assert(!doorBlocks(d,probe));
+ }
  auto door=d.doors.front();d.player=door.center;d.yaw=std::atan2(door.center.y-d.world.spawn.y,door.center.x-d.world.spawn.x); // Facing constraint adjusted below.
  d.player=door.center-V{.2,0};d.yaw=0;d.keys=1;
   // Invalid interaction ranges must not consume keys or mutate any door.

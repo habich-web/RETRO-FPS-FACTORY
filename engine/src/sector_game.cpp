@@ -52,7 +52,7 @@ bool structurallyConnected(const Game& g){World w=g.world;for(const auto& d:g.do
 void selectWeapon(Game& g,int weapon){if(weapon>=0&&weapon<=1)g.weapon=weapon;}
 // Door traversal is derived from animated openness, not the E-key toggle.
 // Both reciprocal walls are updated together, for player, AI and raycasting.
-bool doorBlocks(const Game&,const Door& d){return d.openness<0.92;}
+bool doorBlocks(const Game&,const Door& d){return !std::isfinite(d.openness)||d.openness<0.92;}
 void updateDoors(Game& g,double dt){
  for(auto& d:g.doors){
   double next=std::clamp(d.openness+(d.open?1.:-1.)*dt*1.8,0.,1.);
