@@ -41,7 +41,12 @@ int main(){
  for(unsigned seed=0;seed<200;++seed){auto d=newGame(seed);assert(structurallyConnected(d));assert(!d.doors.empty());
  for(const auto& door:d.doors){assert(!door.open);assert(d.world.rooms[door.room].walls[door.wall].neighbor==-1);assert(d.world.rooms[door.otherRoom].walls[door.otherWall].neighbor==-1);}
  auto door=d.doors.front();d.player=door.center;d.yaw=std::atan2(door.center.y-d.world.spawn.y,door.center.x-d.world.spawn.x); // Facing constraint adjusted below.
- d.player=door.center-V{.2,0};d.yaw=0;d.keys=1;assert(useDoor(d));assert(d.doors.front().open);assert(d.world.rooms[door.room].walls[door.wall].neighbor==-1);for(int step=0;step<14;++step)tick(d,.05);assert(d.world.rooms[door.room].walls[door.wall].neighbor==door.otherRoom);
+ d.player=door.center-V{.2,0};d.yaw=0;d.keys=1;
+  // Invalid interaction ranges must not consume keys or mutate any door.
+  auto doorStates=[&](){std::vector<std::pair<bool,bool>> states;for(const auto& item:d.doors)states.push_back({item.open,item.locked});return states;};
+  const auto beforeDoors=doorStates();const int beforeKeys=d.keys;
+  for(double invalidReach : {0.,-1.,std::numeric_limits<double>::quiet_NaN(),inf}){assert(!useDoor(d,invalidReach));assert(d.keys==beforeKeys);assert(doorStates()==beforeDoors);}
+  assert(useDoor(d));assert(d.doors.front().open);assert(d.world.rooms[door.room].walls[door.wall].neighbor==-1);for(int step=0;step<14;++step)tick(d,.05);assert(d.world.rooms[door.room].walls[door.wall].neighbor==door.otherRoom);
  assert(useDoor(d));assert(!d.doors.front().open);
  selectWeapon(d,1);assert(d.weapon==1);selectWeapon(d,9);assert(d.weapon==1);
  for(auto& a:d.actors)if(a.type==ActorType::Enemy)a.active=false;

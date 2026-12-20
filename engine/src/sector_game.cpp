@@ -88,7 +88,7 @@ bool interact(Game& g,double reach){
  V d=a.position-g.player;double ds=len2(d);if(ds<best&&dot(d,forward)>0){best=ds;chosen=(int)i;}}
  if(chosen<0)return false;g.actors[chosen].active=false;++g.switchesActivated;++g.pickups;return true;
 }
-bool useDoor(Game& g,double reach){int chosen=-1;double best=reach*reach;V forward{std::cos(g.yaw),std::sin(g.yaw)};
+bool useDoor(Game& g,double reach){if(!std::isfinite(reach)||reach<=0.)return false;int chosen=-1;double best=reach*reach;V forward{std::cos(g.yaw),std::sin(g.yaw)};
  for(size_t i=0;i<g.doors.size();++i){V d=g.doors[i].center-g.player;double dist=len2(d);if(dist<best&&dot(d,forward)>0){best=dist;chosen=(int)i;}}
  if(chosen<0)return false;auto& d=g.doors[chosen];if(d.locked){if(g.keys==0)return false;--g.keys;d.locked=false;}d.open=!d.open;return true;}
 V movePlayer(Game& g,V delta,double radius){int room=locate(g.world,g.player);double feet=room>=0?g.world.rooms[room].floorAt(g.player):0;return moveSlide(g.world,g.player,delta,radius,feet,1.65);}
