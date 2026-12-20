@@ -6271,8 +6271,6 @@ if(hasValidPortalNeighbor &&
 // walkable aperture, ceiling step, and sampled vault springlines before
 // any backing, portal header or architectural frame is submitted.
 // This is observational: it cannot alter portal collision or appearance.
-// Detailed portal geometry is expensive to print for every rendered frame.
-// Keep it available for explicit audits, but silent during ordinary gameplay.
 if(verbosePortalAudit() && hasValidPortalNeighbor && int(i)<resolvedWallNeighbor){
  const auto& portalOther=w.rooms[resolvedWallNeighbor];
  const sector::V portalMid=(wall.a+wall.b)*.5;
