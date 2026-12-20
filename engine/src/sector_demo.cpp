@@ -3566,7 +3566,7 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
    const double edge=std::min(1.,std::max(std::abs(u),std::abs(w)));
    const float shade=float(.82-.19*edge);
    glColor3f(shade*.94f,shade*.90f,shade*.84f);
-   glTexCoord2d(p.x*.55,p.y*.55);v(p,zAt(p));
+   glTexCoord2d(p.x*.55,p.y*.55);v(p,vault.elevation(u,w));
   };
   // v2.291: A failed procedural polygon must never emit NaN roof vertices,
   // reversed triangles or zero-area subdivisions. Count rejected candidates
