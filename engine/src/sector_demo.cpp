@@ -4272,7 +4272,7 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
         const double opening=pieceFloor0+(pieceFloor1-pieceFloor0)*t+2.35;
         if(!cathedral::roofWallContinuous(std::min(roof,flat),std::max(roof,flat),opening,
               bottom0+(bottom1-bottom0)*t,top0+(top1-top0)*t)){
-         std::fprintf(stderr,"ROOF_WALL_SEAM_GAP: mixed_gallery x=%.6f y=%.6f\n",point.x,point.y);
+         if(verbosePortalAudit()) std::fprintf(stderr,"ROOF_WALL_SEAM_GAP: mixed_gallery x=%.6f y=%.6f\n",point.x,point.y);
         }
        }
        // Explicitly establish the state required by this architectural
@@ -5391,7 +5391,7 @@ for(size_t wallIndex=0;wallIndex<r.walls.size();++wallIndex){
  const double auditEdgeLength=std::sqrt(sector::len2(wall.b-wall.a));
  if(std::isfinite(auditEdgeLength)&&auditEdgeLength>12.0 &&
     std::isfinite(r.floor)&&std::isfinite(r.ceil)&&r.ceil-r.floor>10.0){
-  std::fprintf(stderr,
+  if(verbosePortalAudit()) std::fprintf(stderr,
    "OVERSIZE_WALL_ENVELOPE: room=%zu wall=%zu neighbor=%d "
    "portal=%d width=%.3f floor=%.3f ceil=%.3f "
    "sill=%.3f lintel=%.3f\n",
@@ -5585,11 +5585,11 @@ if(hasValidPortalNeighbor){
   });
  const bool reciprocal=reciprocalCount==1;
  if(reciprocalCount>1 && sectorVaultSeamsVisible && sectorSolidWallsVisible)
-  std::fprintf(stderr,
+  if(verbosePortalAudit()) std::fprintf(stderr,
    "PORTAL_SPANDREL_AMBIGUOUS: room=%zu neighbor=%d matching_back_walls=%zu\n",
    i,resolvedWallNeighbor,static_cast<size_t>(reciprocalCount));
  if(!reciprocal && sectorVaultSeamsVisible && sectorSolidWallsVisible)
-  std::fprintf(stderr,
+  if(verbosePortalAudit()) std::fprintf(stderr,
    "PORTAL_SPANDREL_UNPAIRED: room=%zu neighbor=%d wall=(%.3f,%.3f)-(%.3f,%.3f) reason=no_exact_reciprocal\n",
    i,resolvedWallNeighbor,wall.a.x,wall.a.y,wall.b.x,wall.b.y);
  // v2.184: Keep the validated reciprocal wall available for its lintel.
@@ -5626,7 +5626,7 @@ if(hasValidPortalNeighbor){
     (r.outdoor||other.outdoor)?"outdoor":
     !(thisVault||otherVault)?"no_vault":
     !ownsPortalSpandrel?"non_owner":"candidate_owner";
-  std::fprintf(stderr,
+  if(verbosePortalAudit()) std::fprintf(stderr,
    "PORTAL_SPANDREL_COVERAGE: room=%zu neighbor=%d owner=%d "
    "reciprocal_count=%zu vaulted_a=%d vaulted_b=%d mixed=%d "
    "full_height=%d opening_top=%.3f shared_ceil=%.3f roof_top=%.3f "
@@ -5650,7 +5650,7 @@ if(hasValidPortalNeighbor){
    (wall.lintel>0.0 && reciprocalIt->lintel>0.0 &&
     std::abs(wall.lintel-reciprocalIt->lintel)<=.04));
  if(reciprocal && !matchingPortalEnvelope && sectorVaultSeamsVisible && sectorSolidWallsVisible)
-  std::fprintf(stderr,
+  if(verbosePortalAudit()) std::fprintf(stderr,
    "PORTAL_SPANDREL_ENVELOPE_MISMATCH: room=%zu neighbor=%d lintels=%.3f/%.3f sills=%.3f/%.3f\n",
    i,resolvedWallNeighbor,wall.lintel,reciprocalIt->lintel,wall.sill,reciprocalIt->sill);
  // v2.387: The capture shows flat/flat reciprocal full-height portals
@@ -5813,7 +5813,7 @@ if(hasValidPortalNeighbor){
     // a missing wall. Record its actual opening and roof envelope before
     // excluding it, so captures can distinguish intentionally open
     // full-height passages from collapsed or incorrectly classified ones.
-    std::fprintf(stderr,
+    if(verbosePortalAudit()) std::fprintf(stderr,
      "PORTAL_SPANDREL_ENVELOPE_SKIP: room=%zu neighbor=%d full_height=%d "
      "opening_top=%.3f seam_floor=%.3f roof_top=%.3f "
      "clearance=%.3f reason=%s\n",
@@ -6083,7 +6083,7 @@ if(hasValidPortalNeighbor){
   // A zero-face seam with eligible masonry is a distinct diagnostic
   // from an intentional full-height portal. Report it in the capture log.
   if(spandrelEligibleIntervals>0 && spandrelFaces==0){
-   std::fprintf(stderr,
+   if(verbosePortalAudit()) std::fprintf(stderr,
     "PORTAL_SPANDREL_COVERAGE_WARNING: room=%zu neighbor=%d eligible=%u submerged=%u rejected=%u invalid=%u span=%.3f reason=no_masonry_faces\n",
     i,resolvedWallNeighbor,spandrelEligibleIntervals,
     spandrelFullySubmergedIntervals,spandrelBelowOpeningRejected,
@@ -6171,7 +6171,7 @@ if(hasValidPortalNeighbor &&
    stepOpeningTop>std::max(stepSharedFloor,wall.sill)+.01 &&
    wall.sill<=stepSharedCeiling+.04;
  if(matchedPhysicalPortal && !portalApertureFitsCeiling)
-  std::fprintf(stderr,
+  if(verbosePortalAudit()) std::fprintf(stderr,
    "FLAT_PORTAL_STEP_APERTURE_REJECTED: room=%zu neighbor=%d "
    "sill=%.3f lintel=%.3f shared_floor=%.3f shared_ceiling=%.3f\n",
    i,resolvedWallNeighbor,wall.sill,wall.lintel,stepSharedFloor,stepSharedCeiling);
@@ -6181,7 +6181,7 @@ if(hasValidPortalNeighbor &&
  const double lowerCeil=std::min(r.ceil,adjacent.ceil);
  if(!matchedPhysicalPortal && !eitherVault && !r.outdoor && !adjacent.outdoor &&
     upperCeil>lowerCeil+.015 && matchedPhysicalPortalCount>0)
-  std::fprintf(stderr,
+  if(verbosePortalAudit()) std::fprintf(stderr,
    "FLAT_PORTAL_STEP_REJECTED: room=%zu neighbor=%d matches=%zu envelope=%d\n",
    i,resolvedWallNeighbor,matchedPhysicalPortalCount,matchedPortalEnvelope?1:0);
  // A ceiling-step cap belongs to the solid-wall pass, not the decorative
@@ -6252,7 +6252,7 @@ if(hasValidPortalNeighbor &&
       reported.clear();auditWorld=&w;auditSeed=game.factorySeed;
      }
      if(reported.insert({i,wallIndex}).second)
-      std::fprintf(stderr,
+      if(verbosePortalAudit()) std::fprintf(stderr,
        "FLAT_PORTAL_STEP_BUILT: room=%zu neighbor=%d bays=%d courses=%d width=%.3f "
        "bottom=%.3f top=%.3f material=%d\n",
        i,resolvedWallNeighbor,capBays,capCourses,edgeLen,courseBottom,courseTop,
@@ -6302,7 +6302,7 @@ if(verbosePortalAudit() && hasValidPortalNeighbor && int(i)<resolvedWallNeighbor
    (reciprocalLintelFound && reciprocalLintel>0.0?
      reciprocalLintel:portalSharedCeiling));
  if(reciprocalLintelFound && ((wall.lintel<=0.0)!=(reciprocalLintel<=0.0)))
-  std::fprintf(stderr,
+  if(verbosePortalAudit()) std::fprintf(stderr,
    "PORTAL_ENVELOPE_ASYMMETRY: room=%zu neighbor=%d wall=%zu "
    "lintel=%.3f reciprocal_lintel=%.3f\n",
    i,resolvedWallNeighbor,wallIndex,wall.lintel,reciprocalLintel);
@@ -6313,7 +6313,7 @@ if(verbosePortalAudit() && hasValidPortalNeighbor && int(i)<resolvedWallNeighbor
  const double portalSpan=std::sqrt(sector::len2(wall.b-wall.a));
  const double apertureHeight=portalTop-portalFloor;
  const double upperStep=std::max(r.ceil,portalOther.ceil)-portalSharedCeiling;
- std::fprintf(stderr,
+ if(verbosePortalAudit()) std::fprintf(stderr,
   "PORTAL_VISIBLE_ENVELOPE: room=%zu neighbor=%d wall=%zu "
   "span=%.3f floor=%.3f aperture_top=%.3f aperture_height=%.3f "
   "room_ceil=%.3f neighbor_ceil=%.3f ceiling_step=%.3f "
