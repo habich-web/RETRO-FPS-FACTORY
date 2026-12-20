@@ -3587,6 +3587,8 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
   // All accepted ears and recovery triangles share this room's texture,
   // diagnostic state and audit owner. Open lazily after validation, and close
   // before perimeter geometry can change primitive type or render state.
+  const char* vaultLod=std::getenv("RETRO_FPS_VAULT_LOD");
+  const int vaultLodSteps=(vaultLod && std::strcmp(vaultLod,"1")==0 && distanceSquared>40.*40.)?3:6;
   bool roofBatchOpen=false;
   const auto subdivide=[&](sector::V a,sector::V b,sector::V c)->bool{
    if(!roofTriangleValid(a,b,c)){
@@ -3595,7 +3597,9 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
    }
    ++acceptedRoofTriangles;
    // Fixed 6x6 triangular lattice; matching heightfield on shared edges.
-   constexpr int steps=6;
+   // Experimental room-wide lattice resolution: all ears share the same step count.
+   // Separate opt-in keeps the existing roof resolution and audit defaults unchanged.
+   const int steps=vaultLodSteps;
    const auto ab=b-a,ac=c-a;
    const auto point=[&](int i,int j){
     return a+ab*(double(i)/steps)+ac*(double(j)/steps);
