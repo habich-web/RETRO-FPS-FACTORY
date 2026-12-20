@@ -6439,6 +6439,7 @@ const bool isolateCathedralArchitecture=[](){
  return flag && std::strcmp(flag,"1")==0;
 }();
 if(sectorOrnamentVisible && !isolateCathedralArchitecture && isolatePass!="decoration"){
+ const char* ornamentRoomFilter=std::getenv("RETRO_FPS_ORNAMENT_ROOM");
  for(size_t roomIndex=0;roomIndex<w.rooms.size();++roomIndex){
   const auto& ornamentRoom=w.rooms[roomIndex];
   const double distance2=sector::len2(ornamentRoom.center-p);
@@ -6449,7 +6450,6 @@ if(sectorOrnamentVisible && !isolateCathedralArchitecture && isolatePass!="decor
   ArchitectureTraceScope roomTrace(static_cast<int>(roomIndex));
   // Diagnostic-only ornament ownership isolation: keep ordinary gameplay unchanged.
   // Use alongside ceiling/vault room filters to distinguish roof from decoration.
-  const char* ornamentRoomFilter=std::getenv("RETRO_FPS_ORNAMENT_ROOM");
   if(ornamentRoomFilter && std::string(ornamentRoomFilter)!=std::to_string(roomIndex))continue;
   setRoomLights(ornamentRoom,game.factorySeed);if(isolatePass=="lighting")roomLights.clear();
   PrimitivePassScope pass("architectural_decoration");
