@@ -68,7 +68,9 @@ int main(){
   auto invalid=newGame(4242);invalid.actors.clear();
   invalid.actors.push_back({{invalid.player.x+2,invalid.player.y},ActorType::Enemy,60,true,0});
   invalid.weapon=invalidWeapon;invalid.lastShotHit=true;
-  const auto ammoBefore=invalid.ammo,weaponAmmoBefore=invalid.weaponAmmo,magazinesBefore=invalid.magazines;
+  const auto ammoBefore=invalid.ammo;
+  const auto weaponAmmoBefore=invalid.weaponAmmo;
+  const auto magazinesBefore=invalid.magazines;
   const auto cooldownBefore=invalid.fireCooldown,recoilBefore=invalid.recoil,flashBefore=invalid.muzzleFlash;
   const auto actorsBefore=invalid.actors;const auto reloadBefore=invalid.reloadTimer;
   assert(!fire(invalid));
