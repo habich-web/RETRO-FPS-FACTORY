@@ -47,5 +47,28 @@ int main(){
  for(auto& a:d.actors)if(a.type==ActorType::Enemy)a.active=false;
  d.player=d.world.goal;tick(d,.016);assert(d.completed);
  }
+ for(double dt : {std::numeric_limits<double>::quiet_NaN(),std::numeric_limits<double>::infinity(),-std::numeric_limits<double>::infinity()}){
+  auto d=newGame(42);
+  assert(!d.doors.empty());
+  auto door=d.doors.front();
+  double opennessBefore=door.openness;
+  int neighborBefore=d.world.rooms[door.room].walls[door.wall].neighbor;
+  int otherNeighborBefore=d.world.rooms[door.otherRoom].walls[door.otherWall].neighbor;
+  updateDoors(d,dt);
+  assert(d.doors.front().openness==opennessBefore);
+  assert(std::isfinite(d.doors.front().openness));
+  assert(d.world.rooms[door.room].walls[door.wall].neighbor==neighborBefore);
+  assert(d.world.rooms[door.otherRoom].walls[door.otherWall].neighbor==otherNeighborBefore);
+ }
+ {
+  auto d=newGame(42);
+  assert(!d.doors.empty());
+  auto& door=d.doors.front();
+  door.open=true;
+  door.openness=0.0;
+  updateDoors(d,0.1);
+  assert(d.doors.front().openness>0.0);
+  assert(std::isfinite(d.doors.front().openness));
+ }
  std::puts("sector game deterministic spawns, shooting, cooldown, health, ammo, tick: passed");
 }
