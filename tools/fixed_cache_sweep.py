@@ -73,7 +73,10 @@ def main():
     executable = GAME / "retro_fps_sector_demo.exe"
     def executable_hash():
         with executable.open("rb") as stream:
-            return hashlib.file_digest(stream, "sha256").hexdigest()
+            digest = hashlib.sha256()
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+            return digest.hexdigest()
     identity = executable_hash()
     runs = []
     with TemporaryDirectory() as folder:
