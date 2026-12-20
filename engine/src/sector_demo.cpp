@@ -1198,6 +1198,30 @@ public:
   if(name)del(1,&name);
   return 0;
  }
+ // Draw a registered buffer with the same interleaved layout as CPU arrays.
+ bool draw(GLuint name,std::size_t count){
+  if(!count||count%4||count>static_cast<std::size_t>(std::numeric_limits<GLsizei>::max()))return false;
+  bool found=false;for(const auto& entry:allocations_)if(entry.name==name&&entry.bytes/sizeof(WallMeshVertex)==count)found=true;
+  if(!found)return false;
+  using Bind=void (APIENTRY *)(GLenum,GLuint);
+  const auto bind=reinterpret_cast<Bind>(SDL_GL_GetProcAddress("glBindBuffer"));
+  if(!bind||glGetError()!=GL_NO_ERROR)return false;
+  GLint previous=0;glGetIntegerv(0x8894,&previous);
+  if(glGetError()!=GL_NO_ERROR)return false;
+  glPushClientAttrib(GL_CLIENT_VERTEX_ARRAY_BIT);
+  if(glGetError()!=GL_NO_ERROR)return false;
+  bind(0x8892,name);
+  glEnableClientState(GL_VERTEX_ARRAY);
+  glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+  glEnableClientState(GL_COLOR_ARRAY);
+  glVertexPointer(3,GL_DOUBLE,sizeof(WallMeshVertex),reinterpret_cast<const void*>(offsetof(WallMeshVertex,position)));
+  glTexCoordPointer(2,GL_DOUBLE,sizeof(WallMeshVertex),reinterpret_cast<const void*>(offsetof(WallMeshVertex,uv)));
+  glColorPointer(3,GL_FLOAT,sizeof(WallMeshVertex),reinterpret_cast<const void*>(offsetof(WallMeshVertex,color)));
+  bool ok=glGetError()==GL_NO_ERROR;
+  if(ok){glDrawArrays(GL_QUADS,0,static_cast<GLsizei>(count));ok=glGetError()==GL_NO_ERROR;}
+  glPopClientAttrib();bind(0x8892,static_cast<GLuint>(previous));
+  return ok;
+ }
  std::size_t bytes()const{return bytes_;}
 };
 void reportWallVboCapability(){
