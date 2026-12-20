@@ -20,6 +20,17 @@ def main():
     if any(p["state"] == "open" and p["head"]["ref"].startswith("fps-cpp-agent/issue-") for p in existing):
         print("A C++ agent PR is awaiting review; pausing the queue.")
         return
+    # Owner-side fixes may use another branch prefix. Never start a second
+    # writer while an open PR touches either of the two allowed files.
+    for pr in existing:
+        if pr["state"] != "open":
+            continue
+        files = json.loads(gh("--paginate", "--slurp",
+                              f"repos/{repo}/pulls/{pr['number']}/files?per_page=100"))
+        if any(f.get("filename") in ALLOWED or f.get("previous_filename") in ALLOWED
+               for page in files for f in page):
+            print("A pending change touches C++ pilot files; pausing the queue.")
+            return
     owner = repo.split("/")[0]
     if manual:
         candidates = [json.loads(gh("repos/" + repo + "/issues/" + manual))]
@@ -42,7 +53,7 @@ def main():
             continue
         body = candidate.get("body") or ""
         scope = next((x.partition(":")[2].strip() for x in body.splitlines()
-                      if x.startswith("Agent allowed files:")), "")
+                      if x.removeprefix("## ").startswith("Agent allowed files:")), "")
         if {x.strip() for x in scope.split(",") if x.strip()} != ALLOWED:
             continue
         prefix = "fps-cpp-agent/issue-" + str(candidate["number"]) + "-"

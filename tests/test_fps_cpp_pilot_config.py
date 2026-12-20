@@ -29,3 +29,29 @@ class PilotConfiguration(unittest.TestCase):
         }, clear=True):
             pilot.main()
             self.assertEqual(gh.call_count, 2)
+
+    @patch.object(pilot, "gh")
+    def test_overlap_on_later_page_stops_before_selection(self, gh):
+        gh.side_effect = ['[{"number":150,"state":"open","head":{"ref":"agent/other"}}]',
+                          '[[{"filename":"README.md"}],[{"filename":"engine/src/sector_game.cpp"}]]']
+        with patch.dict(os.environ, {"GITHUB_REPOSITORY":"owner/repo",
+                                     "GEMINI_API_KEY":"test-only"}, clear=True):
+            pilot.main()
+            self.assertEqual(gh.call_count, 2)
+
+    @patch.object(pilot, "gh")
+    def test_markdown_scope_still_requires_exact_files(self, gh):
+        import json
+        for extra in ("", ", other.cpp"):
+            issue = dict(number=143, state="open", user={"login":"owner"},
+                         labels=[{"name":"good first issue"}],
+                         body="## Agent allowed files: " + ", ".join(sorted(pilot.ALLOWED)) + extra)
+            gh.side_effect = ["[]", json.dumps([issue])]
+            with patch.dict(os.environ, {"GITHUB_REPOSITORY":"owner/repo",
+                                         "GEMINI_API_KEY":"test-only"}, clear=True), \
+                 patch.object(pilot.Path, "read_text", side_effect=RuntimeError("selected")):
+                if extra:
+                    pilot.main()
+                else:
+                    with self.assertRaisesRegex(RuntimeError, "selected"):
+                        pilot.main()
