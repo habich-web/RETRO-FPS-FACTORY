@@ -56,13 +56,21 @@ def parse(path, log, cached):
 def compare(runs):
     if len(runs) != 4 or any(key != runs[0][0] for key, _ in runs):
         raise ValueError("Device, camera or per-frame geometry mismatch")
+    if any(len(times) != FRAMES or any(not math.isfinite(ms) or ms <= 0 for ms in times)
+           for _, times in runs):
+        raise ValueError("Invalid timing series")
     totals = [sum(times) for _, times in runs]
+    if not all(math.isfinite(total) for total in totals) or not math.isfinite(totals[0] + totals[3]) or not math.isfinite(totals[1] + totals[2]):
+        raise ValueError("Timing total overflow")
     off, on = totals[0] + totals[3], totals[1] + totals[2]
+    change = 100 * (on / off - 1)
+    if not math.isfinite(change):
+        raise ValueError("Nonfinite timing change")
     return {"mode": "fixed camera, rendering only", "frames_per_run": FRAMES,
             "cache_order": ["off", "on", "on", "off"],
             "run_ms": totals, "baseline_ms_per_frame": off / (2 * FRAMES),
             "cached_ms_per_frame": on / (2 * FRAMES),
-            "frame_time_change_percent": round(100 * (on / off - 1), 2)}
+            "frame_time_change_percent": round(change, 2)}
 
 
 def main():
