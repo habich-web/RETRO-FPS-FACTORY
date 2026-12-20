@@ -1170,7 +1170,7 @@ void reportWallVboCapability(){
     const auto getParameter=reinterpret_cast<GetParameter>(SDL_GL_GetProcAddress("glGetBufferParameteriv"));
     GLint actualSize=0;
     if(getParameter){getParameter(arrayBuffer,0x8764,&actualSize);
-     ok=glGetError()==GL_NO_ERROR&&actualSize==static_cast<GLint>(sizeof(sample));}
+     ok=glGetError()==GL_NO_ERROR&&actualSize==static_cast<GLint>(sizeof(sample)); if(ok){ using Read=void (APIENTRY *)(GLenum,std::ptrdiff_t,std::ptrdiff_t,void*); const auto read=reinterpret_cast<Read>(SDL_GL_GetProcAddress("glGetBufferSubData")); float returned[3]={1.f,1.f,1.f}; if(read){read(arrayBuffer,0,sizeof(returned),returned);ok=glGetError()==GL_NO_ERROR&&std::memcmp(sample,returned,sizeof(sample))==0;}else ok=false; }}
     else ok=false;
    }
   }
