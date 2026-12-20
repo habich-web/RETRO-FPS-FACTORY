@@ -1162,7 +1162,7 @@ void reportWallVboCapability(){
  if(ok){
   bind(arrayBuffer,buffer);
   ok=glGetError()==GL_NO_ERROR;
-  if(ok){const float sample[3]={0.f,0.f,0.f};
+  if(ok){const float sample[3]={1.25f,-2.5f,3.75f};
    data(arrayBuffer,sizeof(sample),sample,staticDraw);
    ok=glGetError()==GL_NO_ERROR;
    if(ok){
