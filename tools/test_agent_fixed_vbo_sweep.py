@@ -58,6 +58,16 @@ class VboSweepTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             summarize(runs, [None]*4, "a"*64)
 
+    def test_gpu_fallback_share_preserves_rotation_identity(self):
+        key = ("device", "context", [4]*FRAMES)
+        runs = [(key, [12.0]*FRAMES)]*4
+        mixed = telemetry(LINE.replace("fallbacks=0", "fallbacks=5"), True)
+        clean = telemetry(LINE, True)
+        report = summarize(runs, [None, mixed, clean, None], "a"*64)
+        self.assertEqual(report["gpu_fallback_percent"], [None, 20.0, 0.0, None])
+        self.assertFalse(report["promotion_authorized"])
+        self.assertEqual(report["status"], "NOT_VERIFIED")
+
     def test_tail_latency_exposes_slow_frames(self):
         key = ("device", "context", [4]*FRAMES)
         times = [10.0]*(FRAMES-1)+[200.0]
