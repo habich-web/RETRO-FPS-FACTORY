@@ -43,6 +43,12 @@ def summarize(runs, counters, digest):
     renderer = str(stats["device"]).casefold()
     stats["software_renderer_detected"] = any(marker in renderer for marker in ("llvmpipe", "softpipe", "gdi generic", "swiftshader", "software rasterizer"))
     stats["gpu_telemetry"] = counters
+    # A hybrid GPU/CPU run can be faster while still falling back frequently.
+    # Report the share of attempted submissions that fell back, not a GPU utilization claim.
+    stats["gpu_fallback_percent"] = [
+        None if item is None else round(100 * item["fallbacks"] / (item["batches"] + item["fallbacks"]), 3)
+        for item in counters
+    ]
     stats["median_frame_ms"] = [statistics.median(times) for _, times in runs]
     stats["p95_frame_ms"] = [sorted(times)[(95 * len(times) + 99) // 100 - 1] for _, times in runs]
     stats["p99_frame_ms"] = [sorted(times)[(99 * len(times) + 99) // 100 - 1] for _, times in runs]
