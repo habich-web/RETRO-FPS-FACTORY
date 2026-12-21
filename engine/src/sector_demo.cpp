@@ -1,4 +1,5 @@
 #include <limits>
+#include <cstddef>
 #include "architectural_connections.hpp"
 #include "release_identity.h"
 #include <random>
@@ -27,6 +28,7 @@
 #include <bit>
 #include <set>
 #include <unordered_map>
+#include <map>
 #include <iostream>
 #include <fstream>
 #include <sstream>
@@ -1136,6 +1138,176 @@ bool trySubmitCachedWallArray(const std::vector<WallMeshVertex>& mesh){
  return true;
 }
 // END_CACHED_WALL_ARRAY_SUBMISSION
+// Optional GPU storage for static wall meshes.
+constexpr std::size_t wallVboMaxBytes=64u*1024u*1024u;
+constexpr std::size_t wallVboMaxEntries=8192u;
+bool canReserveWallVbo(std::size_t vertices,std::size_t usedBytes,std::size_t entries){
+ return vertices>0 && vertices%4==0 && entries<wallVboMaxEntries &&
+        usedBytes<=wallVboMaxBytes &&
+        vertices<=(wallVboMaxBytes-usedBytes)/sizeof(WallMeshVertex) &&
+        vertices<=static_cast<std::size_t>(std::numeric_limits<GLsizei>::max());
+}
+// Explicit lifetime: callers must release buffers while their GL context is current.
+class WallVboStorage {
+ using Delete=void (APIENTRY *)(GLsizei,const GLuint*);
+ Delete deleteBuffers_=nullptr;
+ std::unordered_map<GLuint,std::size_t> allocations_;
+ std::map<WallMeshKey,GLuint> resident_;
+ std::size_t keyBytes_=0;
+ std::uint32_t factory_=0,level_=0;
+ bool failed_=false;
+ std::size_t bytes_=0;
+public:
+ WallVboStorage()=default;
+ WallVboStorage(const WallVboStorage&)=delete;
+ WallVboStorage& operator=(const WallVboStorage&)=delete;
+ bool canReserve(std::size_t vertices)const{
+  return canReserveWallVbo(vertices,bytes_,allocations_.size());
+ }
+ bool retain(GLuint name,std::size_t vertices){
+  if(!name||!canReserve(vertices))return false;
+  const auto bytes=vertices*sizeof(WallMeshVertex);
+  if(!allocations_.emplace(name,bytes).second)return false;
+  bytes_+=bytes;return true;
+ }
+ void releaseAll(){
+  for(const auto& entry:allocations_)deleteBuffers_(1,&entry.first);
+  allocations_.clear();resident_.clear();bytes_=keyBytes_=0;failed_=false;
+  deleteBuffers_=nullptr;
+ }
+ void beginLevel(std::uint32_t factory,std::uint32_t level){
+  if(factory_==factory&&level_==level)return;
+  releaseAll();factory_=factory;level_=level;
+ }
+ GLuint upload(const std::vector<WallMeshVertex>& mesh){
+  if(!canReserve(mesh.size()))return 0;
+  using Gen=void (APIENTRY *)(GLsizei,GLuint*);
+  using Bind=void (APIENTRY *)(GLenum,GLuint);
+  using Data=void (APIENTRY *)(GLenum,std::ptrdiff_t,const void*,GLenum);
+  const auto gen=reinterpret_cast<Gen>(SDL_GL_GetProcAddress("glGenBuffers"));
+  const auto bind=reinterpret_cast<Bind>(SDL_GL_GetProcAddress("glBindBuffer"));
+  const auto data=reinterpret_cast<Data>(SDL_GL_GetProcAddress("glBufferData"));
+  const auto del=reinterpret_cast<Delete>(SDL_GL_GetProcAddress("glDeleteBuffers"));
+  if(!gen||!bind||!data||!del||glGetError()!=GL_NO_ERROR)return 0;
+  GLint previous=0;glGetIntegerv(0x8894,&previous);
+  if(glGetError()!=GL_NO_ERROR)return 0;
+  GLuint name=0;gen(1,&name);
+  bool ok=glGetError()==GL_NO_ERROR&&name!=0;
+  if(ok){bind(0x8892,name);ok=glGetError()==GL_NO_ERROR;}
+  if(ok){data(0x8892,static_cast<std::ptrdiff_t>(mesh.size()*sizeof(WallMeshVertex)),mesh.data(),0x88E4);ok=glGetError()==GL_NO_ERROR;}
+  bind(0x8892,static_cast<GLuint>(previous));
+  if(glGetError()!=GL_NO_ERROR)ok=false;
+  if(ok){try{if(retain(name,mesh.size())){deleteBuffers_=del;return name;}}catch(...){}}
+  if(name)del(1,&name);
+  return 0;
+ }
+ // Draw a registered buffer with the same interleaved layout as CPU arrays.
+ bool draw(GLuint name,std::size_t count){
+  if(!count||count%4||count>static_cast<std::size_t>(std::numeric_limits<GLsizei>::max()))return false;
+  const auto found=allocations_.find(name);
+  if(found==allocations_.end()||found->second/sizeof(WallMeshVertex)!=count)return false;
+  using Bind=void (APIENTRY *)(GLenum,GLuint);
+  const auto bind=reinterpret_cast<Bind>(SDL_GL_GetProcAddress("glBindBuffer"));
+  if(!bind||glGetError()!=GL_NO_ERROR)return false;
+  GLint previous=0;glGetIntegerv(0x8894,&previous);
+  if(glGetError()!=GL_NO_ERROR)return false;
+  glPushClientAttrib(GL_CLIENT_VERTEX_ARRAY_BIT);
+  if(glGetError()!=GL_NO_ERROR)return false;
+  bind(0x8892,name);
+  glEnableClientState(GL_VERTEX_ARRAY);
+  glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+  glEnableClientState(GL_COLOR_ARRAY);
+  glVertexPointer(3,GL_DOUBLE,sizeof(WallMeshVertex),reinterpret_cast<const void*>(offsetof(WallMeshVertex,position)));
+  glTexCoordPointer(2,GL_DOUBLE,sizeof(WallMeshVertex),reinterpret_cast<const void*>(offsetof(WallMeshVertex,uv)));
+  glColorPointer(3,GL_FLOAT,sizeof(WallMeshVertex),reinterpret_cast<const void*>(offsetof(WallMeshVertex,color)));
+  bool ok=glGetError()==GL_NO_ERROR;
+  if(ok){glDrawArrays(GL_QUADS,0,static_cast<GLsizei>(count));ok=glGetError()==GL_NO_ERROR;}
+  glPopClientAttrib();bind(0x8892,static_cast<GLuint>(previous));
+  return ok;
+ }
+ // Use exactly the CPU cache key. No per-frame vertex hashing or shadow mesh.
+ std::uint64_t hits=0,uploaded=0,batches=0,fallbacks=0;
+ bool submit(const WallMeshKey& key,const std::vector<WallMeshVertex>& mesh){
+  if(failed_)return false;
+  auto it=resident_.find(key);
+  const bool hit=it!=resident_.end();
+  if(!hit){
+   constexpr std::size_t maxKeyBytes=8u*1024u*1024u;
+   if(!canReserve(mesh.size())||key.size()>(maxKeyBytes-keyBytes_)/sizeof(std::uint64_t))return false;
+   try{it=resident_.emplace(key,0).first;}catch(...){failed_=true;return false;}
+   it->second=upload(mesh);
+   if(!it->second){resident_.erase(it);failed_=true;return false;}
+   keyBytes_+=key.size()*sizeof(std::uint64_t);
+   uploaded+=mesh.size()*sizeof(WallMeshVertex);
+  }
+  if(!draw(it->second,mesh.size())){failed_=true;return false;}
+  if(hit)++hits;
+  ++batches;return true;
+ }
+ std::size_t count()const{return allocations_.size();}
+};
+WallVboStorage wallBuffers;
+bool wallVboEnabled(){
+ static const bool enabled=[](){const char* value=std::getenv("RETRO_FPS_WALL_VBO");
+  return value&&std::strcmp(value,"1")==0;}();
+ return enabled;
+}
+struct WallBufferScope {
+ ~WallBufferScope(){wallBuffers.releaseAll();}
+};
+bool trySubmitWallVbo(const WallMeshKey& key,const std::vector<WallMeshVertex>& mesh){
+ if(!wallVboEnabled()||referenceDraw||architectureTrace().enabled||
+    primitiveAudit().enabled||activeGeometryProbe()||surfaceOwnerProbe())return false;
+ if(!wallBuffers.submit(key,mesh)){++wallBuffers.fallbacks;return false;}
+ const auto& last=mesh.back();
+ glColor3f(last.color[0],last.color[1],last.color[2]);
+ glTexCoord2d(last.uv[0],last.uv[1]);
+ ++frameRenderCounters.submissions;
+ if(submittingArchitecture())frameRenderCounters.architecturalPrimitives+=mesh.size()/4;
+ return true;
+}
+void reportWallVboCapability(){
+ const char* enabled=std::getenv("RETRO_FPS_WALL_VBO_PROBE");
+ if(!enabled||std::strcmp(enabled,"1")!=0)return;
+ using Gen=void (APIENTRY *)(GLsizei,GLuint*);
+ using Bind=void (APIENTRY *)(GLenum,GLuint);
+ using Data=void (APIENTRY *)(GLenum,std::ptrdiff_t,const void*,GLenum);
+ using Delete=void (APIENTRY *)(GLsizei,const GLuint*);
+ const auto gen=reinterpret_cast<Gen>(SDL_GL_GetProcAddress("glGenBuffers"));
+ const auto bind=reinterpret_cast<Bind>(SDL_GL_GetProcAddress("glBindBuffer"));
+ const auto data=reinterpret_cast<Data>(SDL_GL_GetProcAddress("glBufferData"));
+ const auto del=reinterpret_cast<Delete>(SDL_GL_GetProcAddress("glDeleteBuffers"));
+ if(!gen||!bind||!data||!del){
+  std::fprintf(stderr,"WALL_VBO_CAPABILITY: entry_points=unavailable\n");return;
+ }
+ constexpr GLenum arrayBuffer=0x8892,arrayBinding=0x8894,staticDraw=0x88E4;
+ GLint previous=0;
+ if(glGetError()!=GL_NO_ERROR){std::fprintf(stderr,"WALL_VBO_CAPABILITY: preexisting_error\n");return;}
+ glGetIntegerv(arrayBinding,&previous);
+ if(glGetError()!=GL_NO_ERROR){std::fprintf(stderr,"WALL_VBO_CAPABILITY: binding_query_failed\n");return;}
+ GLuint buffer=0;gen(1,&buffer);
+ bool ok=glGetError()==GL_NO_ERROR&&buffer!=0;
+ if(ok){
+  bind(arrayBuffer,buffer);
+  ok=glGetError()==GL_NO_ERROR;
+  if(ok){const float sample[3]={1.25f,-2.5f,3.75f};
+   data(arrayBuffer,sizeof(sample),sample,staticDraw);
+   ok=glGetError()==GL_NO_ERROR;
+   if(ok){
+    using GetParameter=void (APIENTRY *)(GLenum,GLenum,GLint*);
+    const auto getParameter=reinterpret_cast<GetParameter>(SDL_GL_GetProcAddress("glGetBufferParameteriv"));
+    GLint actualSize=0;
+    if(getParameter){getParameter(arrayBuffer,0x8764,&actualSize);
+     ok=glGetError()==GL_NO_ERROR&&actualSize==static_cast<GLint>(sizeof(sample)); if(ok){ using Read=void (APIENTRY *)(GLenum,std::ptrdiff_t,std::ptrdiff_t,void*); const auto read=reinterpret_cast<Read>(SDL_GL_GetProcAddress("glGetBufferSubData")); float returned[3]={1.f,1.f,1.f}; if(read){read(arrayBuffer,0,sizeof(returned),returned);ok=glGetError()==GL_NO_ERROR&&std::memcmp(sample,returned,sizeof(sample))==0;}else ok=false; }}
+    else ok=false;
+   }
+  }
+ }
+ bind(arrayBuffer,static_cast<GLuint>(previous));
+ if(glGetError()!=GL_NO_ERROR)ok=false;
+ if(buffer){del(1,&buffer);if(glGetError()!=GL_NO_ERROR)ok=false;}
+ std::fprintf(stderr,"WALL_VBO_CAPABILITY: entry_points=available allocation=%s\n",ok?"passed":"failed");
+}
 void wallQuad(sector::V a,sector::V b,double lowA,double lowB,double hiA,double hiB,int mat,const Art& art){
  // Ensure a wall's material is rendered with a texture even if an earlier
  // decorative pass left GL_TEXTURE_2D disabled. Previously glBindTexture alone
@@ -1424,8 +1596,10 @@ void wallQuad(sector::V a,sector::V b,double lowA,double lowB,double hiA,double 
   glTexCoord2d(vertex.uv[0],vertex.uv[1]);v({vertex.position[0],-vertex.position[2]},vertex.position[1]);
  };
  if(cached){
-  if(!trySubmitCachedWallArray(*cached)){
-   auditedBegin(GL_QUADS);for(const auto& vertex:*cached)submit(vertex);auditedEnd();
+  if(!trySubmitWallVbo(meshKey,*cached)){
+   if(!trySubmitCachedWallArray(*cached)){
+    auditedBegin(GL_QUADS);for(const auto& vertex:*cached)submit(vertex);auditedEnd();
+   }
   }
  }else{
  const bool retainMesh=eligible&&staticWallMeshes.canReserve(maxVertexCount);
@@ -4929,7 +5103,7 @@ static bool sectorPortalHeadersVisible=true; // F12: upper portal masonry diagno
 static bool sectorSolidWallsVisible=true; // F13: isolate solid backing walls (visual diagnostic only)
 static bool sectorVaultSeamsVisible=true; // F11: shared vault seam diagnostic
 static constexpr const char* sectorBuildIdentity=RETRO_FPS_IDENTITY;
-void render(const sector::Game& game,double pitch,double eyeHeight,int width,int height,const Art& art,const Settings& settings,double animation,double flash){VaultOwnershipScope ownershipScope;staticWallMeshes.beginLevel(game.factorySeed,game.seed);staticCanopies.beginLevel(game.factorySeed,game.seed);const auto& w=game.world;auto p=game.player;double angle=game.yaw;glViewport(0,0,width,height);glClearColor(.06f,.10f,.16f,1);
+void render(const sector::Game& game,double pitch,double eyeHeight,int width,int height,const Art& art,const Settings& settings,double animation,double flash){VaultOwnershipScope ownershipScope;if(wallVboEnabled())wallBuffers.beginLevel(game.factorySeed,game.seed);staticWallMeshes.beginLevel(game.factorySeed,game.seed);staticCanopies.beginLevel(game.factorySeed,game.seed);const auto& w=game.world;auto p=game.player;double angle=game.yaw;glViewport(0,0,width,height);glClearColor(.06f,.10f,.16f,1);
  if(surfaceOwnerProbe()){
   glClearStencil(0);glStencilMask(0xFF);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_STENCIL_BUFFER_BIT);
   glEnable(GL_STENCIL_TEST);glStencilOp(GL_KEEP,GL_KEEP,GL_REPLACE);setStencilOwner("unscoped");
@@ -8741,7 +8915,7 @@ int main(int argc,char**argv){for(int i=1;i<argc;++i)if(std::string(argv[i])=="-
   game.yaw=sector::wrappedYaw(captureYawDegrees*3.14159265358979323846/180.0);
   std::fprintf(stderr,"CAPTURE_CAMERA: room=%d x=%.5f y=%.5f yaw_deg=%.1f pitch_deg=%.1f\n",captureCathedralRoom,game.player.x,game.player.y,captureYawDegrees,capturePitchDegrees);
  }
- if(!SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS|SDL_INIT_AUDIO)){std::fprintf(stderr,"SDL: %s\n",SDL_GetError());return 1;}SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE,24);SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE,8);SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER,1);SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,cathedralSweep?1:2);SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,1);SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,cathedralSweep?0:SDL_GL_CONTEXT_PROFILE_COMPATIBILITY);SDL_Window* win=SDL_CreateWindow(RETRO_FPS_WINDOW_TITLE,1280,720,SDL_WINDOW_OPENGL|SDL_WINDOW_RESIZABLE);if(!win){SDL_Quit();return 2;}auto ctx=SDL_GL_CreateContext(win);if(!ctx){std::fprintf(stderr,"GL context: %s\n",SDL_GetError());SDL_DestroyWindow(win);SDL_Quit();return 3;}SDL_GL_SetSwapInterval(1);factoryPalette=profile.rgb;artSeed=game.factorySeed;auto art=createArt();Sound sound;SDL_SetWindowRelativeMouseMode(win,true);bool hasFocus=true,ignoreNextMouse=true;double pitch=(!capturePath.empty()?capturePitchDegrees*3.14159265358979323846/180.0:0.0),animation=0,flash=0,ambientClock=0;bool showControls=false;bool wasFire=false;int lastHealth=game.health,lastPickups=0;bool running=true;Uint64 prev=SDL_GetTicks();
+ if(!SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS|SDL_INIT_AUDIO)){std::fprintf(stderr,"SDL: %s\n",SDL_GetError());return 1;}SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE,24);SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE,8);SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER,1);SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,cathedralSweep?1:2);SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,1);SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,cathedralSweep?0:SDL_GL_CONTEXT_PROFILE_COMPATIBILITY);SDL_Window* win=SDL_CreateWindow(RETRO_FPS_WINDOW_TITLE,1280,720,SDL_WINDOW_OPENGL|SDL_WINDOW_RESIZABLE);if(!win){SDL_Quit();return 2;}auto ctx=SDL_GL_CreateContext(win);if(!ctx){std::fprintf(stderr,"GL context: %s\n",SDL_GetError());SDL_DestroyWindow(win);SDL_Quit();return 3;}SDL_GL_SetSwapInterval(1);WallBufferScope wallBufferScope;reportWallVboCapability();factoryPalette=profile.rgb;artSeed=game.factorySeed;auto art=createArt();Sound sound;SDL_SetWindowRelativeMouseMode(win,true);bool hasFocus=true,ignoreNextMouse=true;double pitch=(!capturePath.empty()?capturePitchDegrees*3.14159265358979323846/180.0:0.0),animation=0,flash=0,ambientClock=0;bool showControls=false;bool wasFire=false;int lastHealth=game.health,lastPickups=0;bool running=true;Uint64 prev=SDL_GetTicks();
 // Emit real sector benchmark context once, outside measurement and normal gameplay.
 const auto reportBenchmarkContext=[&](const char* mode,double cameraPitch){
  const auto glText=[](GLenum name){const auto* value=glGetString(name);return value?reinterpret_cast<const char*>(value):"unknown";};
@@ -8767,7 +8941,12 @@ if(regressionFrames>0){
  const double sweepPitch=cathedralSweep?capturePitchDegrees*3.14159265358979323846/180.:0.;
  reportBenchmarkContext(cathedralSweep?"cathedral-sweep":"fixed-regression",sweepPitch);
  if(cathedralSweep)std::fprintf(stderr,"Renderer: %s, GL %s\n",glGetString(GL_RENDERER),glGetString(GL_VERSION));
+ auto arrayStart=cachedWallArrayBatches;
+ auto vboBatchesStart=wallBuffers.batches,vboHitsStart=wallBuffers.hits;
+ auto vboUploadedStart=wallBuffers.uploaded,vboFallbacksStart=wallBuffers.fallbacks;
  for(int frame=(cathedralSweep && quickSweep ? -2 : -60);frame<regressionFrames;++frame){
+  if(frame==0){arrayStart=cachedWallArrayBatches;vboBatchesStart=wallBuffers.batches;vboHitsStart=wallBuffers.hits;
+   vboUploadedStart=wallBuffers.uploaded;vboFallbacksStart=wallBuffers.fallbacks;}
   SDL_PumpEvents();
   const int pose=frame<0?0:frame;
   game.yaw=sector::wrappedYaw(initialYaw+6.283185307179586*double(pose)/regressionFrames);
@@ -8826,10 +9005,16 @@ if(regressionFrames>0){
   if(frame>=0)out<<seed<<','<<frame<<','<<width<<','<<height<<','<<ms<<','
    <<frameRenderCounters.submissions<<','<<frameRenderCounters.architecturalPrimitives<<'\n';
  }
+ if(wallVboEnabled())std::fprintf(stderr,"WALL_VBO_MEASURED: batches=%llu hits=%llu uploaded_bytes=%llu buffers=%zu fallbacks=%llu\n",
+   static_cast<unsigned long long>(wallBuffers.batches-vboBatchesStart),static_cast<unsigned long long>(wallBuffers.hits-vboHitsStart),
+   static_cast<unsigned long long>(wallBuffers.uploaded-vboUploadedStart),wallBuffers.count(),static_cast<unsigned long long>(wallBuffers.fallbacks-vboFallbacksStart));
+ if(wallVboEnabled())std::fprintf(stderr,"WALL_VBO_TOTAL_INCLUDING_WARMUP: batches=%llu hits=%llu uploaded_bytes=%llu buffers=%zu fallbacks=%llu\n",
+   static_cast<unsigned long long>(wallBuffers.batches),static_cast<unsigned long long>(wallBuffers.hits),
+   static_cast<unsigned long long>(wallBuffers.uploaded),wallBuffers.count(),static_cast<unsigned long long>(wallBuffers.fallbacks));
  if(cachedWallArraysEnabled())std::fprintf(stderr,"CACHED_WALL_ARRAY_SWEEP: batches=%llu\n",
-   static_cast<unsigned long long>(cachedWallArrayBatches));
+   static_cast<unsigned long long>(cachedWallArrayBatches-arrayStart));
  out.flush();const bool ok=bool(out);
- sound.close();SDL_GL_DestroyContext(ctx);SDL_DestroyWindow(win);SDL_Quit();
+ sound.close();wallBuffers.releaseAll();SDL_GL_DestroyContext(ctx);SDL_DestroyWindow(win);SDL_Quit();
  return ok?0:74;
 }
 // v2.444: FPS instrumentation in the ACTUAL cathedral/sector executable.
@@ -9229,4 +9414,4 @@ if(fpsBenchmark){
 }
 }
 if(fpsBenchmark)flushFpsSample(SDL_GetPerformanceCounter());
-GLuint ids[]={art.cathedralFloor,art.cathedralFloorAlt,art.basalt,art.metal,art.wall,art.floor,art.ceiling,art.enemy,art.health,art.ammo,art.weapon,art.heavy,art.runner,art.weapon2,art.wallAlt,art.floorAlt,art.ceilingAlt,art.barrel,art.key,art.switchPanel,art.cache,art.prop,art.enemyBack,art.enemySide,art.enemyWalk,art.enemyAttack,art.ornament,art.spire,art.crystal,art.arch};glDeleteTextures(30,ids);sound.close();SDL_GL_DestroyContext(ctx);SDL_DestroyWindow(win);SDL_Quit();return 0;}
+GLuint ids[]={art.cathedralFloor,art.cathedralFloorAlt,art.basalt,art.metal,art.wall,art.floor,art.ceiling,art.enemy,art.health,art.ammo,art.weapon,art.heavy,art.runner,art.weapon2,art.wallAlt,art.floorAlt,art.ceilingAlt,art.barrel,art.key,art.switchPanel,art.cache,art.prop,art.enemyBack,art.enemySide,art.enemyWalk,art.enemyAttack,art.ornament,art.spire,art.crystal,art.arch};glDeleteTextures(30,ids);sound.close();wallBuffers.releaseAll();SDL_GL_DestroyContext(ctx);SDL_DestroyWindow(win);SDL_Quit();return 0;}

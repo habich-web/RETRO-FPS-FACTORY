@@ -1,7 +1,5 @@
 name: Autonomous task readiness (no AI spend)
 on:
-  schedule:
-    - cron: '*/30 * * * *'
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,13 +12,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Inspect development issue without modifying repository
+      - name: Check API access and point to shared queue without modifying repository
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         shell: bash
         run: |
           set -euo pipefail
-          echo "Checking development queue; no AI coding runner is connected."
-          gh api "repos/${GH_REPO}/issues/1" --jq '"Issue #1: " + .title + " [" + .state + "]"'
+          gh api "repos/${GH_REPO}" --jq '"Repository: " + .full_name'
           echo "PASS: GitHub API accessible. No agent started, no code modified."
+          echo "Shared task ranking: https://github.com/habich-web/ADAPTIVE-GENERATION-QUALITY-ENGINE-CLEAN/actions/workflows/factory-task-queue.yml" >> "$GITHUB_STEP_SUMMARY"
