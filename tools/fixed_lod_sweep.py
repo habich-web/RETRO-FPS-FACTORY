@@ -20,6 +20,17 @@ def rotation_environment(source, variant, enabled):
         env.update(dict.fromkeys(VARIANTS[variant], "1"))
     return env
 
+def rotation_metrics(times):
+    """Report within-run distribution, not percentiles of rotation averages."""
+    ordered = sorted(times)
+    middle = len(ordered) // 2
+    median = (ordered[middle] if len(ordered) % 2 else
+              ordered[middle - 1] / 2 + ordered[middle] / 2)
+    p95 = ordered[(95 * len(ordered) + 99) // 100 - 1]
+    return {"median_ms": median, "p95_ms": p95,
+            "mean_ms": math.fsum(t / len(times) for t in times)}
+
+
 def compare(runs):
     if len(runs) != 4:
         raise ValueError("Expected four rotations")
@@ -37,8 +48,10 @@ def compare(runs):
     change = 100*(on/off-1)
     if not math.isfinite(change):
         raise ValueError("Invalid timing change")
+    rotations = [dict(setting=setting, **rotation_metrics(times))
+                 for setting, (_, times) in zip(("off", "on", "on", "off"), runs)]
     return dict(mode="fixed camera, rendering only", flags=FLAGS, order=["off","on","on","off"],
-                frames_per_run=FRAMES, baseline_ms_per_frame=off/(2*FRAMES),
+                frames_per_run=FRAMES, rotation_metrics=rotations, baseline_ms_per_frame=off/(2*FRAMES),
                 lod_ms_per_frame=on/(2*FRAMES), frame_time_change_percent=change,
                 architecture_primitives_per_rotation=counts, device=runs[0][0][0], context=runs[0][0][1])
 
@@ -61,6 +74,8 @@ def main():
             path = Path(folder) / f"{i}.csv"
             result = subprocess.run([str(exe),"--seed","18484","--regression-frames",str(FRAMES),"--regression-csv",str(path)],
                                     cwd=GAME,env=env,check=True,timeout=300,capture_output=True)
+            if identity() != before:
+                raise ValueError("Executable changed during benchmark rotation")
             runs.append(parse(path,result.stderr.decode(errors="replace"),enabled and variant == "combined"))
     if identity() != before:
         raise ValueError("Executable changed during benchmark")

@@ -11,6 +11,25 @@ class LodSweepTests(unittest.TestCase):
         self.assertAlmostEqual(result["frame_time_change_percent"],-20)
         self.assertEqual(result["architecture_primitives_per_rotation"],[100*FRAMES,70*FRAMES,70*FRAMES,100*FRAMES])
 
+    def test_rotation_distributions_preserve_slow_frames(self):
+        runs=self.runs()
+        runs[1][1][-20:]=[100]*20
+        result=compare(runs)
+        metrics=result["rotation_metrics"]
+        self.assertEqual([x["setting"] for x in metrics], ["off","on","on","off"])
+        self.assertEqual(metrics[1]["median_ms"],40)
+        self.assertEqual(metrics[1]["p95_ms"],100)
+        self.assertAlmostEqual(metrics[1]["mean_ms"],(340*40+20*100)/360)
+        self.assertEqual(metrics[2]["p95_ms"],40)
+        self.assertEqual(metrics[0]["p95_ms"],50)
+
+    def test_p95_nearest_rank_boundary(self):
+        runs=self.runs()
+        runs[1][1][-18:]=[100]*18
+        self.assertEqual(compare(runs)["rotation_metrics"][1]["p95_ms"],40)
+        runs[1][1][-19:]=[100]*19
+        self.assertEqual(compare(runs)["rotation_metrics"][1]["p95_ms"],100)
+
     def test_inconsistent_geometry_rejected(self):
         runs=self.runs()
         runs[2]=(("device","context",[71]*FRAMES),[40]*FRAMES)
