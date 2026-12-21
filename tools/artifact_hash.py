@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Locale-independent executable SHA256 manifest writer/verifier."""
+"""Locale-independent SHA256 manifest writer/verifier for executable or archive.
+
+A matching hash establishes byte identity against a trusted manifest only;
+it does not certify provenance, authenticity, or antivirus safety.
+"""
 import hashlib, pathlib, sys, re
 
 def digest(path):
@@ -19,7 +23,10 @@ def main():
         manifest.write_text(actual+'\n',encoding='ascii')
         print('Recorded executable SHA256:',actual);return 0
     if not manifest.is_file():print('Missing manifest:',manifest,file=sys.stderr);return 4
-    expected=manifest.read_text(encoding='ascii').strip().lower()
+    try:
+        expected=manifest.read_text(encoding='ascii').strip().lower()
+    except UnicodeDecodeError:
+        print('Invalid SHA256 manifest',file=sys.stderr);return 5
     if not re.fullmatch(r'[0-9a-f]{64}',expected):print('Invalid SHA256 manifest',file=sys.stderr);return 5
     if actual!=expected:print('Executable SHA256 mismatch',file=sys.stderr);return 6
     print('Executable SHA256 verified');return 0
