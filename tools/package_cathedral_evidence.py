@@ -51,10 +51,20 @@ distribution=root/'reports'/'fps_frame_distribution.txt'
 if not distribution.is_file() or distribution.stat().st_size==0:
     sys.exit('ERROR: Missing per-frame FPS distribution report')
 distribution_text=distribution.read_text(encoding='utf-8-sig').strip()
-if (not distribution_text.startswith('FPS_FRAME_DISTRIBUTION:') or
-    'median_ms=' not in distribution_text or 'p95_ms=' not in distribution_text or
-    'one_percent_low_fps=' not in distribution_text or len(distribution_text.splitlines()) != 1):
+import re
+match=re.fullmatch(r'FPS_FRAME_DISTRIBUTION: frames=([1-9][0-9]{0,5}) median_ms=([0-9]+\.[0-9]{6}) p95_ms=([0-9]+\.[0-9]{6}) one_percent_low_fps=(unavailable|[0-9]+\.[0-9]{6})(?: slowest_frames=([1-9][0-9]*))?',distribution_text)
+if not match:
     sys.exit('ERROR: Invalid or incomplete per-frame FPS distribution report')
+count=int(match[1])
+median,p95=float(match[2]),float(match[3])
+if not (count<=131072 and math.isfinite(median) and math.isfinite(p95) and 0<median<=p95):
+    sys.exit('ERROR: Invalid frame count or timing values')
+if count<100:
+    if match[4]!='unavailable' or match[5] is not None:
+        sys.exit('ERROR: Invalid small-sample FPS distribution')
+elif (match[4]=='unavailable' or not math.isfinite(float(match[4])) or
+      float(match[4])<=0 or match[5] is None or int(match[5])!=(count+99)//100):
+    sys.exit('ERROR: Invalid slow-frame distribution')
 device=root/'reports'/'fps_device_info.txt'
 if not device.is_file() or device.stat().st_size==0:
     sys.exit('ERROR: Missing FPS graphics-device context report')
