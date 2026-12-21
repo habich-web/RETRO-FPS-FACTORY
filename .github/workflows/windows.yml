@@ -25,11 +25,10 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or $actual -ne $env:GITHUB_SHA) { throw "Checkout SHA differs from event SHA" }
           $raw = git cat-file -p HEAD
           if ($LASTEXITCODE -ne 0) { throw "Cannot inspect checkout parents" }
-          $parents = @(foreach ($line in $raw) { if ($line -eq '') { break }; if ($line -match '^parent [0-9a-f]{40}
-          if ($parents.Count -ne 2 -or $parents[0] -ne $event.pull_request.base.sha -or $parents[1] -ne $event.pull_request.head.sha) {
-            throw "Checkout parents differ from event base/head"
-          }
-) { $line.Substring(7) } })
+          $parents = @(foreach ($line in $raw) {
+            if ($line -eq '') { break }
+            if ($line -match '^parent [0-9a-f]{40}$') { $line.Substring(7) }
+          })
           if ($parents.Count -ne 2 -or $parents[0] -ne $event.pull_request.base.sha -or $parents[1] -ne $event.pull_request.head.sha) {
             throw "Checkout parents differ from event base/head"
           }
