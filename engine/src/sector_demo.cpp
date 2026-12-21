@@ -1,4 +1,5 @@
 #include <limits>
+#include <cstddef>
 #include "architectural_connections.hpp"
 #include "release_identity.h"
 #include <random>
@@ -24,13 +25,21 @@
 #include <string>
 #include <cstring>
 #include <array>
+#include <bit>
 #include <set>
+#include <unordered_map>
+#include <map>
 #include <iostream>
 #include <fstream>
 #include <sstream>
 #include <filesystem>
 #include <random>
 namespace {
+// Verbose geometry audits are opt-in, never part of ordinary gameplay.
+bool verbosePortalAudit(){
+ static const bool enabled=[](){const char* v=std::getenv("RETRO_FPS_PORTAL_AUDIT");return v&&std::strcmp(v,"1")==0;}();
+ return enabled;
+}
 // CPU submission counters: a submission is one immediate-mode begin/end batch.
 // Architectural primitives are complete submitted quads/triangles in room scopes,
 // including floors, ceilings, walls and decoration, before GPU clipping/culling.
@@ -483,7 +492,7 @@ void v(sector::V p,double z){auto& t=architectureTrace();if(t.enabled&&t.owner>=
 void litWallVertex(sector::V point,double z,float baseR,float baseG,float baseB,bool neutralStone=false,bool flatWallProbeActive=false,double wallBottom=0.0,double wallTop=10.0,double bayU=0.5);
 // The cathedral canopy replaces (not overlays) the old flat ceiling.
 // Keep this decision consistent with architecture() below.
-bool roomHasVaultCanopy(const sector::Room& r){
+bool computeRoomHasVaultCanopy(const sector::Room& r){
  if(r.walls.empty() || !std::isfinite(r.floor) || !std::isfinite(r.ceil) || r.ceil<=r.floor)return false;
  double minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9;
  for(const auto& wall:r.walls){
@@ -523,8 +532,24 @@ bool roomHasVaultCanopy(const sector::Room& r){
  return cathedral::hasVaultCanopy(r.outdoor,r.kind,int(r.walls.size()),
                                  maxX-minX,maxY-minY,r.ceil-r.floor);
 }
+// Cache only within a render invocation: room geometry cannot change during it.
+struct VaultOwnershipFrame {
+ std::unordered_map<const sector::Room*,bool> canopy,adaptive;
+ bool active=false;
+};
+VaultOwnershipFrame vaultOwnershipFrame;
+struct VaultOwnershipScope {
+ VaultOwnershipScope(){vaultOwnershipFrame.canopy.clear();vaultOwnershipFrame.adaptive.clear();vaultOwnershipFrame.active=true;}
+ ~VaultOwnershipScope(){vaultOwnershipFrame.active=false;}
+};
+bool roomHasVaultCanopy(const sector::Room& r){
+ if(!vaultOwnershipFrame.active)return computeRoomHasVaultCanopy(r);
+ auto& cache=vaultOwnershipFrame.canopy;
+ auto it=cache.find(&r);if(it!=cache.end())return it->second;
+ return cache.emplace(&r,computeRoomHasVaultCanopy(r)).first->second;
+}
 // v2.33: One ceiling owner for every indoor cathedral room.
-bool roomUsesAdaptiveVault(const sector::Room& r){
+bool computeRoomUsesAdaptiveVault(const sector::Room& r){
  if(r.outdoor || r.kind<72 || r.kind>79 || r.walls.size()<4 || roomHasVaultCanopy(r) ||
     !std::isfinite(r.floor)||!std::isfinite(r.ceil)||r.ceil<=r.floor)return false;
  double minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9;
@@ -580,6 +605,12 @@ bool roomUsesAdaptiveVault(const sector::Room& r){
  }
  return cathedral::hasVaultCanopy(false,r.kind,int(r.walls.size()),maxX-minX,maxY-minY,r.ceil-r.floor);
 }
+bool roomUsesAdaptiveVault(const sector::Room& r){
+ if(!vaultOwnershipFrame.active)return computeRoomUsesAdaptiveVault(r);
+ auto& cache=vaultOwnershipFrame.adaptive;
+ auto it=cache.find(&r);if(it!=cache.end())return it->second;
+ return cache.emplace(&r,computeRoomUsesAdaptiveVault(r)).first->second;
+}
 sector::V roomFacingNormal(const sector::Room& room,sector::V edge);
 static bool isGothicMasonryKind(int kind);
 void surface(const sector::Room& r,bool ceiling,const Art& art,bool thresholdMasonry=false){
@@ -595,6 +626,8 @@ void surface(const sector::Room& r,bool ceiling,const Art& art,bool thresholdMas
      !std::isfinite(edge.b.x)||!std::isfinite(edge.b.y)||
      !std::isfinite(r.floorAt(edge.a)))return;
  }
+ // A vault owns this ceiling; return before touching OpenGL state.
+ if(ceiling&&(roomHasVaultCanopy(r)||roomUsesAdaptiveVault(r)))return;
  // Surface submissions share OpenGL state with wall, roof and trim passes.
  // Restore the incoming atlas, texture enable and vertex color even on
  // early triangulation exits or after untextured cathedral aisle edging.
@@ -615,7 +648,6 @@ void surface(const sector::Room& r,bool ceiling,const Art& art,bool thresholdMas
  } surfaceTextureState;
  // A planar ceiling at r.ceil is below the elevated vault for most pixels
  // when viewed from inside, and wins the depth test. Do not render both.
- if(ceiling&&(roomHasVaultCanopy(r)||roomUsesAdaptiveVault(r)))return;
  // Match the existing cathedral-view wall continuity for distant surfaces
  // visible through doors, plus physically validated entrance rooms on either side.
  const bool gothicCeiling=ceiling && !r.outdoor && ((r.kind>=72 && r.kind<=79)||thresholdMasonry);
@@ -838,8 +870,12 @@ static void setRoomLights(const sector::Room& r, uint32_t seed) {
  // Using room center and the same bounds-based half-span prevents visible
  // glowing fixtures from illuminating unrelated parts of the chamber.
  double minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9;
- for(const auto& wall:r.walls){minX=std::min(minX,wall.a.x);maxX=std::max(maxX,wall.a.x);
-  minY=std::min(minY,wall.a.y);maxY=std::max(maxY,wall.a.y);}
+ for(const auto& wall:r.walls){
+  if(!std::isfinite(wall.a.x)||!std::isfinite(wall.a.y)||!std::isfinite(wall.b.x)||!std::isfinite(wall.b.y))return;
+  minX=std::min(minX,std::min(wall.a.x,wall.b.x));maxX=std::max(maxX,std::max(wall.a.x,wall.b.x));
+  minY=std::min(minY,std::min(wall.a.y,wall.b.y));maxY=std::max(maxY,std::max(wall.a.y,wall.b.y));
+ }
+ if(!(maxX>minX && maxY>minY) || !std::isfinite(height))return;
  const double cx=(minX+maxX)*.5,cy=(minY+maxY)*.5;
  const double ex=(maxX-minX)*.485;
  const auto vault=cathedral::profile(r.ceil,r.floor);
@@ -851,7 +887,7 @@ static void setRoomLights(const sector::Room& r, uint32_t seed) {
    cool?.20f:.74f,cool?.34f:.35f,cool?.48f:.19f});
  }
 }
-void litWallVertex(sector::V point,double z,float baseR,float baseG,float baseB,bool neutralStone,bool flatWallProbeActive,double wallBottom,double wallTop,double bayU) {
+std::array<float,3> wallLightColor(sector::V point,double z,float baseR,float baseG,float baseB,bool neutralStone,bool flatWallProbeActive,double wallBottom,double wallTop,double bayU) {
  // v2.15: warm/cool bounce and height-based ambient fill, bounded to avoid washout.
  // v2.167: architectural wall light must be measured in local bay space.
  // World-Z ambient made elevated cathedral corridors artificially brighter
@@ -919,8 +955,90 @@ void litWallVertex(sector::V point,double z,float baseR,float baseG,float baseB,
  // Keep colored pools but bound the green channel against the stone's red
  // channel; industrial walls and all non-wall architectural lights are unchanged.
  if(neutralStone)green=std::min(green,red*1.04f+.015f);
- glColor3f(std::min(1.f,red),std::min(1.f,green),std::min(1.f,blue));
+ return {std::min(1.f,red),std::min(1.f,green),std::min(1.f,blue)};
 }
+void litWallVertex(sector::V point,double z,float baseR,float baseG,float baseB,bool neutralStone,bool flatWallProbeActive,double wallBottom,double wallTop,double bayU){
+ const auto color=wallLightColor(point,z,baseR,baseG,baseB,neutralStone,flatWallProbeActive,wallBottom,wallTop,bayU);
+ glColor3f(color[0],color[1],color[2]);
+}
+// Every wall cell shares corner lighting with its neighbours. Keep only the
+// two live columns, scoped to this wall/draw so a new room, seed, probe or
+// light change can never reuse stale samples. A stamp rejects previous columns.
+class WallLightingGridCache {
+ struct Sample {size_t column=static_cast<size_t>(-1);std::array<float,3> color{};};
+ // Current height cuts: at most 13 regular + 18 relief samples. The fallback
+ // preserves correctness if a future tessellator uses more than 32 rows.
+ std::array<std::array<Sample,32>,2> columns_{};
+public:
+ template<class Shade>
+ std::array<float,3> sample(size_t column,size_t row,bool reference,Shade&& shade){
+  if(reference||row>=columns_[0].size())return shade();
+  auto& value=columns_[column%2][row];
+  if(value.column!=column){value.color=shade();value.column=column;}
+  return value.color;
+ }
+};
+// A bounded CPU mesh cache for exact, immutable wall inputs. No GL resource
+// lifetime is involved: audit, colors and vertices still stream in the original
+// order. Doors or room-light changes naturally use a different exact key.
+// Store position and texture coordinates in contiguous GL order. Immediate
+// replay reconstructs the original world coordinates for the audit path.
+struct WallMeshVertex {
+ std::array<double,3> position{};
+ std::array<double,2> uv{};
+ std::array<float,3> color{};
+ WallMeshVertex()=default;
+ WallMeshVertex(sector::V p,double z,double u,double v,std::array<float,3> rgb)
+  :position{p.x,z,-p.y},uv{u,v},color(rgb){}
+};
+using WallMeshKey=std::vector<std::uint64_t>;
+WallMeshKey wallMeshKey(sector::V a,sector::V b,double lowA,double lowB,double hiA,double hiB,
+                       bool basalt,bool flat,float r,float g,float bl,
+                       const std::vector<double>& xs,const std::vector<double>& ys){
+ WallMeshKey key;key.reserve(17+xs.size()+ys.size()+6*roomLights.size());
+ const auto append=[&](double value){key.push_back(std::bit_cast<std::uint64_t>(value));};
+ for(double value:{a.x,a.y,b.x,b.y,lowA,lowB,hiA,hiB,double(r),double(g),double(bl)})append(value);
+ key.push_back(basalt);key.push_back(flat);
+ key.push_back(xs.size());for(double value:xs)append(value);
+ key.push_back(ys.size());for(double value:ys)append(value);
+ key.push_back(roomLights.size());
+ for(const auto& light:roomLights){
+  for(double value:{light.position.x,light.position.y,light.height,double(light.red),double(light.green),double(light.blue)})append(value);
+ }
+ return key;
+}
+class StaticWallMeshCache {
+ struct Hash {
+  size_t operator()(const WallMeshKey& key) const noexcept {
+   size_t hash=0;for(auto value:key)hash^=std::hash<std::uint64_t>{}(value)+size_t(0x9e3779b9)+(hash<<6)+(hash>>2);
+   return hash;
+  }
+ };
+ std::unordered_map<WallMeshKey,std::vector<WallMeshVertex>,Hash> meshes_;
+ size_t vertices_=0,maxVertices_,maxEntries_;
+ std::uint32_t factory_=0,level_=0;bool hasLevel_=false;
+public:
+ size_t hits=0,builds=0;
+ explicit StaticWallMeshCache(size_t vertices=1000000,size_t entries=8192):maxVertices_(vertices),maxEntries_(entries){}
+ void beginLevel(std::uint32_t factory,std::uint32_t level){
+  if(hasLevel_&&factory==factory_&&level==level_)return;
+  meshes_.clear();vertices_=hits=builds=0;factory_=factory;level_=level;hasLevel_=true;
+ }
+ bool canReserve(size_t count) const {return meshes_.size()<maxEntries_&&count<=maxVertices_-vertices_;}
+ const std::vector<WallMeshVertex>* find(const WallMeshKey& key){
+  const auto it=meshes_.find(key);if(it==meshes_.end())return nullptr;
+  ++hits;return &it->second;
+ }
+ void retain(WallMeshKey key,std::vector<WallMeshVertex> mesh){
+  if(mesh.empty()||!canReserve(mesh.capacity()))return;
+  const auto count=mesh.capacity();const auto result=meshes_.emplace(std::move(key),std::move(mesh));
+  if(result.second){vertices_+=count;++builds;}
+ }
+ size_t vertices()const{return vertices_;}
+};
+StaticWallMeshCache staticWallMeshes;
+// Independent budget: at most 32 full 32x32 canopies. Never evict wall meshes.
+StaticWallMeshCache staticCanopies(32*4096,32);
 // v2.59.97: record WHO emitted each complete wall surface, not just raw
 // decoration vertices. This captures opaque backing, portal spandrels and
 // frames, including geometry that previously escaped architecture tracing.
@@ -983,6 +1101,213 @@ static bool isGothicMasonryKind(int kind){return kind>=72 && kind<=79;}
 // masonry instead of the procedural green factory palette. This is a visual
 // material continuity policy, not a portal/collision geometry modification.
 static bool cathedralViewWallContinuity=false;
+// GPU submission is deliberately separate from the CPU wall-cache model.
+bool cachedWallArraysEnabled(){
+ static const bool enabled=[](){const char* value=std::getenv("RETRO_FPS_CACHED_WALL_ARRAYS");
+  return value&&std::strcmp(value,"1")==0;}();
+ return enabled;
+}
+std::uint64_t cachedWallArrayBatches=0;
+std::uint64_t cachedWallArrayVertices=0;
+bool trySubmitCachedWallArray(const std::vector<WallMeshVertex>& mesh){
+ // Never replace audited vertex emission or the reference path. These
+ // compatibility-profile client arrays require no GPU resource lifetime.
+ if(!cachedWallArraysEnabled()||referenceDraw||architectureTrace().enabled||
+    primitiveAudit().enabled||activeGeometryProbe()||surfaceOwnerProbe()||
+    mesh.empty()||mesh.size()%4||mesh.size()>size_t(std::numeric_limits<GLsizei>::max()))
+  return false;
+ const auto& first=mesh.front();
+ glPushClientAttrib(GL_CLIENT_VERTEX_ARRAY_BIT);
+ glEnableClientState(GL_VERTEX_ARRAY);
+ glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+ glEnableClientState(GL_COLOR_ARRAY);
+ glVertexPointer(3,GL_DOUBLE,sizeof(WallMeshVertex),first.position.data());
+ glTexCoordPointer(2,GL_DOUBLE,sizeof(WallMeshVertex),first.uv.data());
+ glColorPointer(3,GL_FLOAT,sizeof(WallMeshVertex),first.color.data());
+ glDrawArrays(GL_QUADS,0,static_cast<GLsizei>(mesh.size()));
+ glPopClientAttrib();
+ // Array draws leave current color/UV unspecified. Restore the exact
+ // post-immediate-mode values before the caller restores wall GL state.
+ const auto& last=mesh.back();
+ glColor3f(last.color[0],last.color[1],last.color[2]);
+ glTexCoord2d(last.uv[0],last.uv[1]);
+ ++frameRenderCounters.submissions;
+ if(submittingArchitecture())frameRenderCounters.architecturalPrimitives+=mesh.size()/4;
+ ++cachedWallArrayBatches;
+ cachedWallArrayVertices+=mesh.size();
+ return true;
+}
+// END_CACHED_WALL_ARRAY_SUBMISSION
+// Optional GPU storage for static wall meshes.
+constexpr std::size_t wallVboMaxBytes=64u*1024u*1024u;
+constexpr std::size_t wallVboMaxEntries=8192u;
+bool canReserveWallVbo(std::size_t vertices,std::size_t usedBytes,std::size_t entries){
+ return vertices>0 && vertices%4==0 && entries<wallVboMaxEntries &&
+        usedBytes<=wallVboMaxBytes &&
+        vertices<=(wallVboMaxBytes-usedBytes)/sizeof(WallMeshVertex) &&
+        vertices<=static_cast<std::size_t>(std::numeric_limits<GLsizei>::max());
+}
+// Explicit lifetime: callers must release buffers while their GL context is current.
+class WallVboStorage {
+ using Delete=void (APIENTRY *)(GLsizei,const GLuint*);
+ Delete deleteBuffers_=nullptr;
+ std::unordered_map<GLuint,std::size_t> allocations_;
+ std::map<WallMeshKey,GLuint> resident_;
+ std::size_t keyBytes_=0;
+ std::uint32_t factory_=0,level_=0;
+ bool failed_=false;
+ std::size_t bytes_=0;
+public:
+ WallVboStorage()=default;
+ WallVboStorage(const WallVboStorage&)=delete;
+ WallVboStorage& operator=(const WallVboStorage&)=delete;
+ bool canReserve(std::size_t vertices)const{
+  return canReserveWallVbo(vertices,bytes_,allocations_.size());
+ }
+ bool retain(GLuint name,std::size_t vertices){
+  if(!name||!canReserve(vertices))return false;
+  const auto bytes=vertices*sizeof(WallMeshVertex);
+  if(!allocations_.emplace(name,bytes).second)return false;
+  bytes_+=bytes;return true;
+ }
+ void releaseAll(){
+  for(const auto& entry:allocations_)deleteBuffers_(1,&entry.first);
+  allocations_.clear();resident_.clear();bytes_=keyBytes_=0;failed_=false;
+  deleteBuffers_=nullptr;
+ }
+ void beginLevel(std::uint32_t factory,std::uint32_t level){
+  if(factory_==factory&&level_==level)return;
+  releaseAll();factory_=factory;level_=level;
+ }
+ GLuint upload(const std::vector<WallMeshVertex>& mesh){
+  if(!canReserve(mesh.size()))return 0;
+  using Gen=void (APIENTRY *)(GLsizei,GLuint*);
+  using Bind=void (APIENTRY *)(GLenum,GLuint);
+  using Data=void (APIENTRY *)(GLenum,std::ptrdiff_t,const void*,GLenum);
+  const auto gen=reinterpret_cast<Gen>(SDL_GL_GetProcAddress("glGenBuffers"));
+  const auto bind=reinterpret_cast<Bind>(SDL_GL_GetProcAddress("glBindBuffer"));
+  const auto data=reinterpret_cast<Data>(SDL_GL_GetProcAddress("glBufferData"));
+  const auto del=reinterpret_cast<Delete>(SDL_GL_GetProcAddress("glDeleteBuffers"));
+  if(!gen||!bind||!data||!del||glGetError()!=GL_NO_ERROR)return 0;
+  GLint previous=0;glGetIntegerv(0x8894,&previous);
+  if(glGetError()!=GL_NO_ERROR)return 0;
+  GLuint name=0;gen(1,&name);
+  bool ok=glGetError()==GL_NO_ERROR&&name!=0;
+  if(ok){bind(0x8892,name);ok=glGetError()==GL_NO_ERROR;}
+  if(ok){data(0x8892,static_cast<std::ptrdiff_t>(mesh.size()*sizeof(WallMeshVertex)),mesh.data(),0x88E4);ok=glGetError()==GL_NO_ERROR;}
+  bind(0x8892,static_cast<GLuint>(previous));
+  if(glGetError()!=GL_NO_ERROR)ok=false;
+  if(ok){try{if(retain(name,mesh.size())){deleteBuffers_=del;return name;}}catch(...){}}
+  if(name)del(1,&name);
+  return 0;
+ }
+ // Draw a registered buffer with the same interleaved layout as CPU arrays.
+ bool draw(GLuint name,std::size_t count){
+  if(!count||count%4||count>static_cast<std::size_t>(std::numeric_limits<GLsizei>::max()))return false;
+  const auto found=allocations_.find(name);
+  if(found==allocations_.end()||found->second/sizeof(WallMeshVertex)!=count)return false;
+  using Bind=void (APIENTRY *)(GLenum,GLuint);
+  const auto bind=reinterpret_cast<Bind>(SDL_GL_GetProcAddress("glBindBuffer"));
+  if(!bind||glGetError()!=GL_NO_ERROR)return false;
+  GLint previous=0;glGetIntegerv(0x8894,&previous);
+  if(glGetError()!=GL_NO_ERROR)return false;
+  glPushClientAttrib(GL_CLIENT_VERTEX_ARRAY_BIT);
+  if(glGetError()!=GL_NO_ERROR)return false;
+  bind(0x8892,name);
+  glEnableClientState(GL_VERTEX_ARRAY);
+  glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+  glEnableClientState(GL_COLOR_ARRAY);
+  glVertexPointer(3,GL_DOUBLE,sizeof(WallMeshVertex),reinterpret_cast<const void*>(offsetof(WallMeshVertex,position)));
+  glTexCoordPointer(2,GL_DOUBLE,sizeof(WallMeshVertex),reinterpret_cast<const void*>(offsetof(WallMeshVertex,uv)));
+  glColorPointer(3,GL_FLOAT,sizeof(WallMeshVertex),reinterpret_cast<const void*>(offsetof(WallMeshVertex,color)));
+  bool ok=glGetError()==GL_NO_ERROR;
+  if(ok){glDrawArrays(GL_QUADS,0,static_cast<GLsizei>(count));ok=glGetError()==GL_NO_ERROR;}
+  glPopClientAttrib();bind(0x8892,static_cast<GLuint>(previous));
+  return ok;
+ }
+ // Use exactly the CPU cache key. No per-frame vertex hashing or shadow mesh.
+ std::uint64_t hits=0,uploaded=0,batches=0,fallbacks=0;
+ bool submit(const WallMeshKey& key,const std::vector<WallMeshVertex>& mesh){
+  if(failed_)return false;
+  auto it=resident_.find(key);
+  const bool hit=it!=resident_.end();
+  if(!hit){
+   constexpr std::size_t maxKeyBytes=8u*1024u*1024u;
+   if(!canReserve(mesh.size())||key.size()>(maxKeyBytes-keyBytes_)/sizeof(std::uint64_t))return false;
+   try{it=resident_.emplace(key,0).first;}catch(...){failed_=true;return false;}
+   it->second=upload(mesh);
+   if(!it->second){resident_.erase(it);failed_=true;return false;}
+   keyBytes_+=key.size()*sizeof(std::uint64_t);
+   uploaded+=mesh.size()*sizeof(WallMeshVertex);
+  }
+  if(!draw(it->second,mesh.size())){failed_=true;return false;}
+  if(hit)++hits;
+  ++batches;return true;
+ }
+ std::size_t count()const{return allocations_.size();}
+};
+WallVboStorage wallBuffers;
+bool wallVboEnabled(){
+ static const bool enabled=[](){const char* value=std::getenv("RETRO_FPS_WALL_VBO");
+  return value&&std::strcmp(value,"1")==0;}();
+ return enabled;
+}
+struct WallBufferScope {
+ ~WallBufferScope(){wallBuffers.releaseAll();}
+};
+bool trySubmitWallVbo(const WallMeshKey& key,const std::vector<WallMeshVertex>& mesh){
+ if(!wallVboEnabled()||referenceDraw||architectureTrace().enabled||
+    primitiveAudit().enabled||activeGeometryProbe()||surfaceOwnerProbe())return false;
+ if(!wallBuffers.submit(key,mesh)){++wallBuffers.fallbacks;return false;}
+ const auto& last=mesh.back();
+ glColor3f(last.color[0],last.color[1],last.color[2]);
+ glTexCoord2d(last.uv[0],last.uv[1]);
+ ++frameRenderCounters.submissions;
+ if(submittingArchitecture())frameRenderCounters.architecturalPrimitives+=mesh.size()/4;
+ return true;
+}
+void reportWallVboCapability(){
+ const char* enabled=std::getenv("RETRO_FPS_WALL_VBO_PROBE");
+ if(!enabled||std::strcmp(enabled,"1")!=0)return;
+ using Gen=void (APIENTRY *)(GLsizei,GLuint*);
+ using Bind=void (APIENTRY *)(GLenum,GLuint);
+ using Data=void (APIENTRY *)(GLenum,std::ptrdiff_t,const void*,GLenum);
+ using Delete=void (APIENTRY *)(GLsizei,const GLuint*);
+ const auto gen=reinterpret_cast<Gen>(SDL_GL_GetProcAddress("glGenBuffers"));
+ const auto bind=reinterpret_cast<Bind>(SDL_GL_GetProcAddress("glBindBuffer"));
+ const auto data=reinterpret_cast<Data>(SDL_GL_GetProcAddress("glBufferData"));
+ const auto del=reinterpret_cast<Delete>(SDL_GL_GetProcAddress("glDeleteBuffers"));
+ if(!gen||!bind||!data||!del){
+  std::fprintf(stderr,"WALL_VBO_CAPABILITY: entry_points=unavailable\n");return;
+ }
+ constexpr GLenum arrayBuffer=0x8892,arrayBinding=0x8894,staticDraw=0x88E4;
+ GLint previous=0;
+ if(glGetError()!=GL_NO_ERROR){std::fprintf(stderr,"WALL_VBO_CAPABILITY: preexisting_error\n");return;}
+ glGetIntegerv(arrayBinding,&previous);
+ if(glGetError()!=GL_NO_ERROR){std::fprintf(stderr,"WALL_VBO_CAPABILITY: binding_query_failed\n");return;}
+ GLuint buffer=0;gen(1,&buffer);
+ bool ok=glGetError()==GL_NO_ERROR&&buffer!=0;
+ if(ok){
+  bind(arrayBuffer,buffer);
+  ok=glGetError()==GL_NO_ERROR;
+  if(ok){const float sample[3]={1.25f,-2.5f,3.75f};
+   data(arrayBuffer,sizeof(sample),sample,staticDraw);
+   ok=glGetError()==GL_NO_ERROR;
+   if(ok){
+    using GetParameter=void (APIENTRY *)(GLenum,GLenum,GLint*);
+    const auto getParameter=reinterpret_cast<GetParameter>(SDL_GL_GetProcAddress("glGetBufferParameteriv"));
+    GLint actualSize=0;
+    if(getParameter){getParameter(arrayBuffer,0x8764,&actualSize);
+     ok=glGetError()==GL_NO_ERROR&&actualSize==static_cast<GLint>(sizeof(sample)); if(ok){ using Read=void (APIENTRY *)(GLenum,std::ptrdiff_t,std::ptrdiff_t,void*); const auto read=reinterpret_cast<Read>(SDL_GL_GetProcAddress("glGetBufferSubData")); float returned[3]={1.f,1.f,1.f}; if(read){read(arrayBuffer,0,sizeof(returned),returned);ok=glGetError()==GL_NO_ERROR&&std::memcmp(sample,returned,sizeof(sample))==0;}else ok=false; }}
+    else ok=false;
+   }
+  }
+ }
+ bind(arrayBuffer,static_cast<GLuint>(previous));
+ if(glGetError()!=GL_NO_ERROR)ok=false;
+ if(buffer){del(1,&buffer);if(glGetError()!=GL_NO_ERROR)ok=false;}
+ std::fprintf(stderr,"WALL_VBO_CAPABILITY: entry_points=available allocation=%s\n",ok?"passed":"failed");
+}
 void wallQuad(sector::V a,sector::V b,double lowA,double lowB,double hiA,double hiB,int mat,const Art& art){
  // Ensure a wall's material is rendered with a texture even if an earlier
  // decorative pass left GL_TEXTURE_2D disabled. Previously glBindTexture alone
@@ -1255,6 +1580,39 @@ void wallQuad(sector::V a,sector::V b,double lowA,double lowB,double hiA,double 
  // Previously every column restarted glBegin/glEnd, multiplying driver
  // calls by up to 32 for each of thousands of cathedral wall surfaces.
  // Geometry, ordering, UVs, lighting and portal apertures are unchanged.
+ // WALL_STATIC_MESH_BEGIN
+ // Large walls benefit from reusing positions, UVs and relief tint. Tiny
+ // quads and a saturated arena use the existing bounded rolling cache.
+ const size_t maxVertexCount=4*(wallCuts.size()-1)*(heightCuts.size()-1);
+ const bool eligible=!referenceDraw&&maxVertexCount>=128;
+ WallMeshKey meshKey;
+ const std::vector<WallMeshVertex>* cached=nullptr;
+ if(eligible){
+  meshKey=wallMeshKey(a,b,lowA,lowB,hiA,hiB,basalt,flatWallProbe,r,g,bl,wallCuts,heightCuts);
+  cached=staticWallMeshes.find(meshKey);
+ }
+ const auto submit=[](const WallMeshVertex& vertex){
+  glColor3f(vertex.color[0],vertex.color[1],vertex.color[2]);
+  glTexCoord2d(vertex.uv[0],vertex.uv[1]);v({vertex.position[0],-vertex.position[2]},vertex.position[1]);
+ };
+ if(cached){
+  if(!trySubmitWallVbo(meshKey,*cached)){
+   if(!trySubmitCachedWallArray(*cached)){
+    auditedBegin(GL_QUADS);for(const auto& vertex:*cached)submit(vertex);auditedEnd();
+   }
+  }
+ }else{
+ const bool retainMesh=eligible&&staticWallMeshes.canReserve(maxVertexCount);
+ std::vector<WallMeshVertex> recorded;if(retainMesh)recorded.reserve(maxVertexCount);
+ WallLightingGridCache lighting;
+ const auto emitWallVertex=[&](size_t column,size_t row,sector::V p,double z,double bottom,double top,double x){
+  const auto color=lighting.sample(column,row,referenceDraw,[&](){
+   return wallLightColor(p,z,flatWallProbe?.68f:r,flatWallProbe?.68f:g,flatWallProbe?.68f:bl,
+                         basalt,flatWallProbe,bottom,top,bayPosition(p));
+  });
+  const WallMeshVertex vertex{p,z,masonryU(p,u*x),z*.28,color};
+  submit(vertex);if(retainMesh)recorded.push_back(vertex);
+ };
  auditedBegin(GL_QUADS);
  for(size_t ix=0;ix+1<wallCuts.size();++ix){
   const double x0=wallCuts[ix],x1=wallCuts[ix+1];
@@ -1272,13 +1630,15 @@ void wallQuad(sector::V a,sector::V b,double lowA,double lowB,double hiA,double 
    if(std::min((top0-bottom0)*(y1-y0),(top1-bottom1)*(y1-y0))<=1e-6)continue;
    const double z00=bottom0+(top0-bottom0)*y0,z01=bottom0+(top0-bottom0)*y1;
    const double z10=bottom1+(top1-bottom1)*y0,z11=bottom1+(top1-bottom1)*y1;
-   litWallVertex(p0,z00,flatWallProbe?.68f:r,flatWallProbe?.68f:g,flatWallProbe?.68f:bl,basalt,flatWallProbe,bottom0,top0,bayPosition(p0));glTexCoord2d(masonryU(p0,u*x0),z00*.28);v(p0,z00);
-   litWallVertex(p1,z10,flatWallProbe?.68f:r,flatWallProbe?.68f:g,flatWallProbe?.68f:bl,basalt,flatWallProbe,bottom1,top1,bayPosition(p1));glTexCoord2d(masonryU(p1,u*x1),z10*.28);v(p1,z10);
-   litWallVertex(p1,z11,flatWallProbe?.68f:r,flatWallProbe?.68f:g,flatWallProbe?.68f:bl,basalt,flatWallProbe,bottom1,top1,bayPosition(p1));glTexCoord2d(masonryU(p1,u*x1),z11*.28);v(p1,z11);
-   litWallVertex(p0,z01,flatWallProbe?.68f:r,flatWallProbe?.68f:g,flatWallProbe?.68f:bl,basalt,flatWallProbe,bottom0,top0,bayPosition(p0));glTexCoord2d(masonryU(p0,u*x0),z01*.28);v(p0,z01);
+   emitWallVertex(ix,iy,p0,z00,bottom0,top0,x0);
+   emitWallVertex(ix+1,iy,p1,z10,bottom1,top1,x1);
+   emitWallVertex(ix+1,iy+1,p1,z11,bottom1,top1,x1);
+   emitWallVertex(ix,iy+1,p0,z01,bottom0,top0,x0);
   }
  }
  auditedEnd();
+ if(retainMesh)staticWallMeshes.retain(std::move(meshKey),std::move(recorded));
+ }
  probeWallColor=oldProbeWall;
  // WallTextureState restores GL color, texture binding and enable state.
 }
@@ -3911,7 +4271,7 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
     if(portal && spring>boundary.lintel+.025)++portalHeaderBands;
    }
   }
-  if(portalHeaderBands || fullHeightPortalEdges || clippedPortalRoofSegments)
+  if(verbosePortalAudit() && (portalHeaderBands || fullHeightPortalEdges || clippedPortalRoofSegments))
    std::fprintf(stderr,
     "PORTAL_ROOF_COVERAGE: room=%zu header_patches=%u full_height_edges=%u clipped_segments=%u\n",
     index,portalHeaderBands,fullHeightPortalEdges,clippedPortalRoofSegments);
@@ -4138,7 +4498,7 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
      }
      if(mixedOpen){auditedEnd();restoreMixed();}
     }
-    if(!outdoorPair)
+    if(verbosePortalAudit() && (!outdoorPair))
      std::fprintf(stderr,
       "MIXED_ROOF_UPPER_WALL: room=%zu neighbor=%d eligible=%d patches=%u "
       "clearance_rejected=%u crossing_rejected=%u flat_ceil=%.3f owner=vaulted_room "
@@ -4149,7 +4509,7 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
       mixedRoofPatches?mixedRoofMinZ:0.0,mixedRoofPatches?mixedRoofMaxZ:0.0,
       mixedRoofTextureDisabled,mixedRoofDepthDisabled,
       mixedRoofDepthWriteDisabled,mixedRoofCullingEnabled);
-    std::fprintf(stderr,
+    if(verbosePortalAudit())std::fprintf(stderr,
      "VAULT_UNPAIRED_EDGE: room=%zu neighbor=%d reason=%s "
      "length=%.3f full_height=%d\n",
      index,neighborId,outdoorPair?"outdoor_transition":"neighbor_no_vault",
@@ -4378,7 +4738,7 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
     }
    }
   }
-  if(vaultFullHeightEdges || vaultNonreciprocal || vaultUnpaired || sharedVaultJoints)
+  if(verbosePortalAudit() && (vaultFullHeightEdges || vaultNonreciprocal || vaultUnpaired || sharedVaultJoints))
    std::fprintf(stderr,
     "VAULT_BOUNDARY_AUDIT: room=%zu full_height=%u nonreciprocal=%u unpaired=%u "
     "matching_seams=%u mismatch_segments=%u low_clearance_segments=%u joints=%u "
@@ -4386,9 +4746,9 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
     index,vaultFullHeightEdges,vaultNonreciprocal,vaultUnpaired,
     vaultMatchingSeams,vaultMismatchedSegments,vaultLowClearanceSegments,sharedVaultJoints,
     vaultDifferingRoofEdges,vaultThinJointSegments,vaultUpperWallPatches);
-  if(sharedVaultJoints)std::fprintf(stderr,
+  if(verbosePortalAudit() && (sharedVaultJoints))std::fprintf(stderr,
    "SHARED_VAULT_JOINTS: room=%zu patches=%u\n",index,sharedVaultJoints);
-  if(adaptiveSeamPatches)std::fprintf(stderr,
+  if(verbosePortalAudit() && (adaptiveSeamPatches))std::fprintf(stderr,
    "ADAPTIVE_VAULT_SEAMS: patches=%u room_kind=%d\n",adaptiveSeamPatches,r.kind);
   glDisable(GL_TEXTURE_2D);
  }
@@ -4415,7 +4775,7 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
    const auto vault=cathedral::profile(r.ceil,r.floor);
    // Smoothly curved four-sided vault, tessellated into connected stone panels.
    // A lower perimeter and raised center produce a readable vaulted silhouette.
-   const int segments=32; // v1.16: finer curved masonry tessellation
+   constexpr int segments=32; // v1.16: finer curved masonry tessellation
    const auto elevation=[&](double u,double v){
     return vault.elevation(u,v);
    };
@@ -4423,42 +4783,63 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
    // The material is deterministic and shared with cathedral masonry.
    glEnable(GL_TEXTURE_2D);
    glBindTexture(GL_TEXTURE_2D,art.basalt); // v2.70: use cathedral masonry, not factory ceiling atlas
-   // All 1024 panels retain their per-vertex lighting in one submission.
+   // All 1024 panels retain their exact geometry, material and per-vertex
+   // room lighting. Reuse normalized profile samples across rooms/frames;
+   // only the 1089 unique heightfield vertices are evaluated per room.
+   // Cache only the fixed panel surface. Ribs and lamps remain live.
+   const bool reuseCanopy=!referenceDraw&&!architectureTrace().enabled&&
+    !primitiveAudit().enabled&&!activeGeometryProbe()&&!surfaceOwnerProbe();
+   WallMeshKey canopyKey;
+   const std::vector<WallMeshVertex>* panels=nullptr;
+   if(reuseCanopy){
+    // Exact footprint, profile and ordered room lights determine all attributes.
+    canopyKey=wallMeshKey({cx,cy},{ex,ey},r.ceil,r.floor,segments,0,false,false,0,0,0,{},{});
+    panels=staticCanopies.find(canopyKey);
+   }
+   if(panels){
+    auditedBegin(GL_QUADS);
+    for(const auto& item:*panels){
+     glColor3f(item.color[0],item.color[1],item.color[2]);
+     glTexCoord2d(item.uv[0],item.uv[1]);
+     v({item.position[0],-item.position[2]},item.position[1]);
+    }
+    auditedEnd();
+   }else{
+   constexpr size_t panelVertices=4*segments*segments;
+   const bool recordPanels=reuseCanopy&&staticCanopies.canReserve(panelVertices);
+   std::vector<WallMeshVertex> surface;
+   if(recordPanels)surface.reserve(panelVertices);
+   static const cathedral::CanopyLattice<segments> lattice;
+   std::array<double,(segments+1)*(segments+1)> heights{};
+   for(int y=0;y<=segments;++y)for(int x=0;x<=segments;++x)
+    heights[y*(segments+1)+x]=vault.elevation(lattice.vertex(x,y));
    auditedBegin(GL_QUADS);
    for(int y=0;y<segments;++y)for(int x=0;x<segments;++x){
-    const double u0=-1.+2.*x/segments,u1=-1.+2.*(x+1)/segments;
-    const double v0=-1.+2.*y/segments,v1=-1.+2.*(y+1)/segments;
-    const double mx=(u0+u1)*.5,my=(v0+v1)*.5;
-    const double cyan=std::max(0.,1.-std::hypot(mx+.48,my-.38)*1.25);
-    const double amber=std::max(0.,1.-std::hypot(mx-.55,my+.38)*1.25);
-    // v1.20: stable, per-stone tone variation instead of repeated dark grid bands.
-    // The separate curved mortar pass defines joints; panels define masonry.
-    const int stoneId=(x/2)*73856093 ^ (y/2)*19349663;
-    const float grain=float((stoneId & 15)-7)*.0022f;
-    const float mortar=grain;
-    const float joint=0.f;
-    // v2.06: shallow vault facet lighting from local surface slope.
-    const double zL=elevation(std::max(-1.,mx-.04),my);
-    const double zR=elevation(std::min(1.,mx+.04),my);
-    const double zB=elevation(mx,std::max(-1.,my-.04));
-    const double zT=elevation(mx,std::min(1.,my+.04));
-    // v2.10: restrained edge falloff, not dynamic shadows.
-    // v2.70: profile-relative falloff keeps four-sided canopy shading coherent
-    // with adaptive cathedral vaults, without changing its geometry.
-    const float edgeShade=std::clamp(float(.78+.22*(1.-std::max(std::abs(mx),std::abs(my)))),.78f,1.f);
-    const float facet=std::clamp(float((1.04+(zR-zL)*.18+(zT-zB)*.12)*edgeShade),.72f,1.16f);
+    const auto& cell=lattice.cell(x,y);
+    const double cyan=cell.cyan,amber=cell.amber;
+    const float mortar=cell.grain,joint=0.f;
+    const double zL=vault.elevation(cell.left),zR=vault.elevation(cell.right);
+    const double zB=vault.elevation(cell.bottom),zT=vault.elevation(cell.top);
+    const float facet=std::clamp(float((1.04+(zR-zL)*.18+(zT-zB)*.12)*cell.edgeShade),.72f,1.16f);
     const float stoneR=facet*(.72f+mortar+joint+float(amber*.14));
     const float stoneG=facet*(.53f+mortar+joint+float(cyan*.018+amber*.085));
     const float stoneB=facet*(.40f+mortar+joint+float(cyan*.035));
-    const auto vaultVertex=[&](double u,double vv){
-     const sector::V pos{cx+ex*u,cy+ey*vv};const double z=elevation(u,vv);
-     litWallVertex(pos,z,stoneR*2.0f,stoneG*2.0f,stoneB*2.0f);
+    const auto vaultVertex=[&](int ix,int iy){
+     const double u=lattice.axis[ix],vv=lattice.axis[iy];
+     const sector::V pos{cx+ex*u,cy+ey*vv};const double z=heights[iy*(segments+1)+ix];
+     if(recordPanels){
+      const auto rgb=wallLightColor(pos,z,stoneR*2.0f,stoneG*2.0f,stoneB*2.0f,false,false,0.,10.,.5);
+      surface.emplace_back(pos,z,(u+1.)*3.0,(vv+1.)*3.0,rgb);
+      glColor3f(rgb[0],rgb[1],rgb[2]);
+     }else litWallVertex(pos,z,stoneR*2.0f,stoneG*2.0f,stoneB*2.0f);
      glTexCoord2d((u+1.)*3.0,(vv+1.)*3.0);v(pos,z);
     };
-    vaultVertex(u0,v0);vaultVertex(u1,v0);
-    vaultVertex(u1,v1);vaultVertex(u0,v1);
+    vaultVertex(x,y);vaultVertex(x+1,y);
+    vaultVertex(x+1,y+1);vaultVertex(x,y+1);
    }
    auditedEnd();
+   if(recordPanels)staticCanopies.retain(std::move(canopyKey),std::move(surface));
+   }
    // v2.70: keep the cathedral masonry atlas active for the profile-following
    // structural ribs. Previously these ribs were flat untextured gray polygons,
    // visually disconnecting them from the dressed-stone vault above.
@@ -4538,6 +4919,9 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
    // fragments at the canopy perimeter. The continuous canopy remains intact.
    // Instead, follow the springline along all four edges with a restrained
    // masonry band that shares the exact vault boundary coordinates.
+   // The entire untextured bearing strip shares material, pass and owner.
+   // Retain the former per-quad submission for untimed A/B visual evidence.
+   if(!referenceDraw)auditedBegin(GL_QUADS);
    for(int side=0;side<4;++side){
     for(int k=0;k<segments;++k){
      const double t0=-1.+2.*k/segments,t1=-1.+2.*(k+1)/segments;
@@ -4551,13 +4935,14 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
      const double za=elevation((a.x-cx)/ex,(a.y-cy)/ey);
      const double zb=elevation((b.x-cx)/ex,(b.y-cy)/ey);
      glColor3f(.43f,.41f,.38f); // stone springline rather than blue-green band
-     auditedBegin(GL_QUADS);
+     if(referenceDraw)auditedBegin(GL_QUADS);
      // Keep the entire bearing band under the canopy surface. The old
      // +.025 top crossed the roof, causing a bright protruding seam.
      v(a,za-.16);v(b,zb-.16);v(b,zb-.025);v(a,za-.025);
-     auditedEnd();
+     if(referenceDraw)auditedEnd();
     }
    }
+   if(!referenceDraw)auditedEnd();
    // v2.59.208: remove the six overlapping 206 transverse strips and four
    // floating crossing bosses. Existing groin diagonals, central keystone,
    // and bay-boundary ribs provide one legible structural system instead.
@@ -4691,7 +5076,7 @@ static bool sectorPortalHeadersVisible=true; // F12: upper portal masonry diagno
 static bool sectorSolidWallsVisible=true; // F13: isolate solid backing walls (visual diagnostic only)
 static bool sectorVaultSeamsVisible=true; // F11: shared vault seam diagnostic
 static constexpr const char* sectorBuildIdentity=RETRO_FPS_IDENTITY;
-void render(const sector::Game& game,double pitch,double eyeHeight,int width,int height,const Art& art,const Settings& settings,double animation,double flash){const auto& w=game.world;auto p=game.player;double angle=game.yaw;glViewport(0,0,width,height);glClearColor(.06f,.10f,.16f,1);
+void render(const sector::Game& game,double pitch,double eyeHeight,int width,int height,const Art& art,const Settings& settings,double animation,double flash){VaultOwnershipScope ownershipScope;if(wallVboEnabled())wallBuffers.beginLevel(game.factorySeed,game.seed);staticWallMeshes.beginLevel(game.factorySeed,game.seed);staticCanopies.beginLevel(game.factorySeed,game.seed);const auto& w=game.world;auto p=game.player;double angle=game.yaw;glViewport(0,0,width,height);glClearColor(.06f,.10f,.16f,1);
  if(surfaceOwnerProbe()){
   glClearStencil(0);glStencilMask(0xFF);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_STENCIL_BUFFER_BIT);
   glEnable(GL_STENCIL_TEST);glStencilOp(GL_KEEP,GL_KEEP,GL_REPLACE);setStencilOwner("unscoped");
@@ -4710,13 +5095,15 @@ void render(const sector::Game& game,double pitch,double eyeHeight,int width,int
   // v1.05: size-aware atmospheric perspective preserves distant arcade silhouettes.
   const auto& chamber=w.rooms[atmosphereRoom];
   double minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9;
+  bool validAtmosphereBounds=!chamber.walls.empty();
   for(const auto& wall:chamber.walls){
+   if(!std::isfinite(wall.a.x)||!std::isfinite(wall.a.y)||!std::isfinite(wall.b.x)||!std::isfinite(wall.b.y)){validAtmosphereBounds=false;break;}
    minX=std::min(minX,std::min(wall.a.x,wall.b.x));
    maxX=std::max(maxX,std::max(wall.a.x,wall.b.x));
    minY=std::min(minY,std::min(wall.a.y,wall.b.y));
    maxY=std::max(maxY,std::max(wall.a.y,wall.b.y));
   }
-  const auto atmosphere=cathedral::atmosphere(maxX-minX,maxY-minY,
+  const auto atmosphere=cathedral::atmosphere(validAtmosphereBounds?maxX-minX:0.0,validAtmosphereBounds?maxY-minY:0.0,
                                               chamber.ceil-chamber.floor,game.factorySeed);
   const GLfloat haze[4]={atmosphere.red,atmosphere.green,atmosphere.blue,1.f};
   glEnable(GL_FOG);glFogi(GL_FOG_MODE,GL_LINEAR);
@@ -4733,6 +5120,8 @@ if(activeGeometryProbe())std::fprintf(stderr,"GEOMETRY_PROBE_ACTIVE: mode=%s exe
 // These isolate COLOR/DEPTH contributions, not ownership of every visible pixel.
 const auto isolatePass=[](){const char* p=std::getenv("RETRO_FPS_ISOLATE_PASS");return p?std::string(p):std::string();}();
 
+// Validate reciprocal door geometry once per door rather than repeatedly per wall.
+const auto doorRenderIndex=cathedral::renderDoorIndex(w,game.doors,isGothicMasonryKind);
 for(size_t i=0;i<w.rooms.size();++i){ArchitectureTraceScope roomTrace(static_cast<int>(i));auto& r=w.rooms[i];const bool thresholdMasonry=cathedralAtmosphere || cathedral::thresholdMasonry(w,game.doors,i);gothicMasonryRoom=!r.outdoor && isGothicMasonryKind(r.kind);setRoomLights(r,game.factorySeed);if(isolatePass=="lighting")roomLights.clear();{PrimitivePassScope pass("floor");surface(r,false,art,thresholdMasonry);}{PrimitivePassScope pass("ceiling");const bool fogOn=glIsEnabled(GL_FOG)==GL_TRUE,alphaOn=glIsEnabled(GL_ALPHA_TEST)==GL_TRUE;beginRoofProbe();probeRoofColor=true;// Capture-only room attribution: suppress all planar ceiling submissions
 // except the requested room. This makes a green ceiling hotspot traceable
 // without changing normal rendering or touching the door/portal passes.
@@ -4750,59 +5139,21 @@ const bool includeWallRoom=!wallRoomFilter || std::string(wallRoomFilter)==std::
 // v2.76: Attribute cathedral material to the actual shared wall, not
 // every wall of an adjacent procedural room. A room-wide override masked
 // the source of green walls and could recolor unrelated corridors.
-const auto validDoorWall=[&](const auto& door,size_t wallIndex)->int{
- int adjacent=-1,remote=-1;
- if(door.room==static_cast<int>(i) && door.wall==static_cast<int>(wallIndex)){
-  adjacent=door.otherRoom;remote=door.otherWall;
- }else if(door.otherRoom==static_cast<int>(i) && door.otherWall==static_cast<int>(wallIndex)){
-  adjacent=door.room;remote=door.wall;
- }
- if(adjacent<0 || adjacent==static_cast<int>(i) ||
-    static_cast<size_t>(adjacent)>=w.rooms.size() ||
-    remote<0 || static_cast<size_t>(remote)>=w.rooms[adjacent].walls.size())return -1;
- // v2.79: A door record is only reciprocal when its two wall segments
- // occupy the same physical opening. Index validity alone is insufficient:
- // procedural regeneration can leave indices pointing at unrelated walls.
- const auto& nearWall=r.walls[wallIndex];
- const auto& farWall=w.rooms[adjacent].walls[static_cast<size_t>(remote)];
- const auto nearLength=sector::len2(nearWall.b-nearWall.a);
- const auto farLength=sector::len2(farWall.b-farWall.a);
- if(!std::isfinite(nearLength)||!std::isfinite(farLength)||
-    nearLength<1e-8||farLength<1e-8)return -1;
- constexpr double endpointToleranceSquared=.04*.04;
- const auto close=[](sector::V a,sector::V b){
-  return std::isfinite(a.x)&&std::isfinite(a.y)&&
-         std::isfinite(b.x)&&std::isfinite(b.y)&&
-         sector::len2(a-b)<=endpointToleranceSquared;
- };
- const bool sameDirection=close(nearWall.a,farWall.a)&&close(nearWall.b,farWall.b);
- const bool oppositeDirection=close(nearWall.a,farWall.b)&&close(nearWall.b,farWall.a);
- if(!sameDirection&&!oppositeDirection)return -1;
- return adjacent;
-};
-// v2.92: Keep the immediate stone threshold continuous on the corridor
-// side of a cathedral entrance. Only the short wall spans physically near
-// a validated cathedral door inherit the stone atlas; distant procedural
-// corridor walls retain their generated theme. This is visual-only.
+const auto& doorMatches=doorRenderIndex[i];
+// Keep nearby cathedral threshold material local to each validated entrance.
+// Duplicate door records on one wall cannot change the proximity predicate.
 struct CathedralThresholdEdge { sector::V a,b,midpoint; };
 std::vector<CathedralThresholdEdge> cathedralThresholdEdges;
 if(!r.outdoor && !isGothicMasonryKind(r.kind)){
- for(const auto& door:game.doors){
-  for(size_t candidate=0;candidate<r.walls.size();++candidate){
-   const int other=validDoorWall(door,candidate);
-   if(other<0 || static_cast<size_t>(other)>=w.rooms.size() ||
-      w.rooms[other].outdoor || !isGothicMasonryKind(w.rooms[other].kind))continue;
-   const auto& edge=r.walls[candidate];
-   // v2.95: only finite, non-collapsed doorway edges can own a
-   // cathedral material transition. Reject malformed generated edges
-   // before their coordinates enter the proximity search.
-   const sector::V edgeDelta=edge.b-edge.a;
-   const double edgeLength2=sector::len2(edgeDelta);
-   if(!std::isfinite(edge.a.x)||!std::isfinite(edge.a.y)||
-      !std::isfinite(edge.b.x)||!std::isfinite(edge.b.y)||
-      !std::isfinite(edgeLength2)||edgeLength2<1e-8)continue;
-   cathedralThresholdEdges.push_back({edge.a,edge.b,(edge.a+edge.b)*.5});
-  }
+ for(size_t candidate=0;candidate<r.walls.size();++candidate){
+  if(!doorMatches[candidate].gothicNeighbor)continue;
+  const auto& edge=r.walls[candidate];
+  const sector::V edgeDelta=edge.b-edge.a;
+  const double edgeLength2=sector::len2(edgeDelta);
+  if(!std::isfinite(edge.a.x)||!std::isfinite(edge.a.y)||
+     !std::isfinite(edge.b.x)||!std::isfinite(edge.b.y)||
+     !std::isfinite(edgeLength2)||edgeLength2<1e-8)continue;
+  cathedralThresholdEdges.push_back({edge.a,edge.b,(edge.a+edge.b)*.5});
  }
 }
 constexpr double cathedralThresholdRadius2=2.5*2.5;
@@ -4880,10 +5231,8 @@ for(size_t wallIndex=0;wallIndex<r.walls.size();++wallIndex){
  }
  // A valid reciprocal door is authoritative even when a stale neighbor
  // index still points at a different generated room.
- for(const auto& door:game.doors){
-  const int doorNeighbor=validDoorWall(door,wallIndex);
-  if(doorNeighbor>=0){resolvedWallNeighbor=doorNeighbor;break;}
- }
+ const auto& currentDoorMatch=doorMatches[wallIndex];
+ if(currentDoorMatch.first)resolvedWallNeighbor=currentDoorMatch.neighbor;
  const bool hasValidPortalNeighbor=resolvedWallNeighbor>=0 &&
    static_cast<size_t>(resolvedWallNeighbor)<w.rooms.size();
  if(isolatePass=="solid_walls" && !hasValidPortalNeighbor)continue;
@@ -4941,9 +5290,7 @@ for(size_t wallIndex=0;wallIndex<r.walls.size();++wallIndex){
  // a stone doorstep across those openings creates an unintended stripe.
  // Require an actual, geometrically validated door before drawing a sill.
  const bool hasValidatedCathedralDoor=hasValidPortalNeighbor &&
-   std::any_of(game.doors.begin(),game.doors.end(),[&](const auto& door){
-    return validDoorWall(door,wallIndex)==resolvedWallNeighbor;
-   });
+   currentDoorMatch.first && currentDoorMatch.neighbor==resolvedWallNeighbor;
  // v2.97: Give the corridor side of a verified cathedral doorway a
  // narrow, physical stone threshold. The previous wall-only transition
  // left the generic seed-colored floor atlas exposed immediately beneath
@@ -5142,6 +5489,7 @@ for(size_t wallIndex=0;wallIndex<r.walls.size();++wallIndex){
      glBindTexture(GL_TEXTURE_2D,art.cathedralFloorAlt);
      glColor3f(.36f,.34f,.31f);
      const double jointHalfWidth=std::min(.018,spanLength/(blockCount*10.));
+     bool jointBatchOpen=false;
      for(int joint=1;joint<blockCount;++joint){
       const double t=static_cast<double>(joint)/blockCount;
       const double dt=jointHalfWidth/spanLength;
@@ -5153,13 +5501,14 @@ for(size_t wallIndex=0;wallIndex<r.walls.size();++wallIndex){
       const double h2=r.floorAt(b1)+.017,h3=r.floorAt(a1)+.017;
       if(!std::isfinite(h0)||!std::isfinite(h1)||
          !std::isfinite(h2)||!std::isfinite(h3))continue;
-      auditedBegin(GL_QUADS);
+      if(referenceDraw||!jointBatchOpen){auditedBegin(GL_QUADS);jointBatchOpen=true;}
       glTexCoord2d(0.,0.);v(a0,h0);
       glTexCoord2d(1.,0.);v(b0,h1);
       glTexCoord2d(1.,1.);v(b1,h2);
       glTexCoord2d(0.,1.);v(a1,h3);
-      auditedEnd();
+      if(referenceDraw){auditedEnd();jointBatchOpen=false;}
      }
+     if(jointBatchOpen)auditedEnd();
     }
     // v2.299: Restore every mutated state on the same guarded draw path.
     glColor4fv(previousColor);
@@ -5212,6 +5561,7 @@ for(size_t wallIndex=0;wallIndex<r.walls.size();++wallIndex){
   }
  }
  // v2.356: audit actual large wall envelopes before changing geometry.
+ if(verbosePortalAudit()){
  const double auditEdgeLength=std::sqrt(sector::len2(wall.b-wall.a));
  if(std::isfinite(auditEdgeLength)&&auditEdgeLength>12.0 &&
     std::isfinite(r.floor)&&std::isfinite(r.ceil)&&r.ceil-r.floor>10.0){
@@ -5222,15 +5572,13 @@ for(size_t wallIndex=0;wallIndex<r.walls.size();++wallIndex){
    i,wallIndex,resolvedWallNeighbor,hasValidPortalNeighbor?1:0,
    auditEdgeLength,r.floor,r.ceil,wall.sill,wall.lintel);
  }
+ }
  WallAuditScope auditScope(static_cast<int>(i),static_cast<int>(wallIndex),wall.neighbor,"sector_wall_or_portal");
  // A door's animated panel is the actual surface, not a solid wall behind it.
  // v2.77: only an in-bounds reciprocal door can own this wall.
  // Previously an orphaned door record could suppress an otherwise valid
  // solid wall and leave the factory background exposed through the opening.
- const sector::Door* portalDoor=nullptr;
- for(const auto& d:game.doors){
-  if(validDoorWall(d,wallIndex)>=0){portalDoor=&d;break;}
- }
+ const sector::Door* portalDoor=currentDoorMatch.first;
  const bool isDoor=portalDoor!=nullptr;
   if(isDoor){
    WallAuditScope doorAudit(static_cast<int>(i),static_cast<int>(wallIndex),wall.neighbor,"door_header_or_frame");
@@ -5436,7 +5784,7 @@ if(hasValidPortalNeighbor){
  // those that never enter the seam builder. Previous diagnostics only
  // described accepted owners and could not explain zero transitions.
  // The bounds are reported in world units to correlate with screenshots.
- if(sectorVaultSeamsVisible && sectorSolidWallsVisible &&
+ if(verbosePortalAudit() && sectorVaultSeamsVisible && sectorSolidWallsVisible &&
     sectorArchitectureDiagnostic!=2){
   const double portalSharedCeiling=std::min(r.ceil,other.ceil);
   const double roof0=thisVault?vaultBoundaryElevation(r,wall.a):r.ceil;
@@ -5527,7 +5875,7 @@ if(hasValidPortalNeighbor){
      sector::len2(wall.b-wall.a)>1e-8){
    wallQuad(wall.a,wall.b,masonryBottom,masonryBottom,
             upperCeiling,upperCeiling,wall.material,art);
-   std::fprintf(stderr,
+   if(verbosePortalAudit()) std::fprintf(stderr,
     "PORTAL_FLAT_CEILING_INFILL: room=%zu neighbor=%d bottom=%.3f top=%.3f height=%.3f\n",
     i,resolvedWallNeighbor,masonryBottom,upperCeiling,infillHeight);
   }
@@ -5545,7 +5893,7 @@ if(hasValidPortalNeighbor){
   // ceiling unchanged. Vault/vault seams retain their previous upper bound.
   const double sharedCeiling=std::min(r.ceil,other.ceil);
   const double high=mixedRoofOwnership ? std::max(r.ceil,other.ceil) : sharedCeiling;
-  std::fprintf(stderr,
+  if(verbosePortalAudit()) std::fprintf(stderr,
    "PORTAL_SPANDREL_OWNER: room=%zu neighbor=%d mixed=%d vaulted_owner=%d "
    "room_ceil=%.3f neighbor_ceil=%.3f shared_ceil=%.3f top=%.3f "
    "portal_lintel=%.3f reciprocal_lintel=%.3f\n",
@@ -5908,14 +6256,14 @@ if(hasValidPortalNeighbor){
   }
   // A zero-face seam with eligible masonry is a distinct diagnostic
   // from an intentional full-height portal. Report it in the capture log.
-  if(spandrelEligibleIntervals>0 && spandrelFaces==0){
+  if(verbosePortalAudit() && spandrelEligibleIntervals>0 && spandrelFaces==0){
    std::fprintf(stderr,
     "PORTAL_SPANDREL_COVERAGE_WARNING: room=%zu neighbor=%d eligible=%u submerged=%u rejected=%u invalid=%u span=%.3f reason=no_masonry_faces\n",
     i,resolvedWallNeighbor,spandrelEligibleIntervals,
     spandrelFullySubmergedIntervals,spandrelBelowOpeningRejected,
     spandrelInvalidRejected,seamLength);
   }
-  std::fprintf(stderr,
+  if(verbosePortalAudit()) std::fprintf(stderr,
    "PORTAL_SPANDREL_RESULT: room=%zu neighbor=%d mixed=%d faces=%u "
    "clipped=%u bottom=%.3f top=%.3f material=%d opening_top=%.3f "
    "protected_opening_top=%.3f shared_ceiling=%.3f "
@@ -6097,7 +6445,7 @@ if(hasValidPortalNeighbor &&
 // walkable aperture, ceiling step, and sampled vault springlines before
 // any backing, portal header or architectural frame is submitted.
 // This is observational: it cannot alter portal collision or appearance.
-if(hasValidPortalNeighbor && int(i)<resolvedWallNeighbor){
+if(verbosePortalAudit() && hasValidPortalNeighbor && int(i)<resolvedWallNeighbor){
  const auto& portalOther=w.rooms[resolvedWallNeighbor];
  const sector::V portalMid=(wall.a+wall.b)*.5;
  const double portalFloor=std::max({r.floorAt(portalMid),
@@ -8526,7 +8874,19 @@ int main(int argc,char**argv){for(int i=1;i<argc;++i)if(std::string(argv[i])=="-
   game.yaw=sector::wrappedYaw(captureYawDegrees*3.14159265358979323846/180.0);
   std::fprintf(stderr,"CAPTURE_CAMERA: room=%d x=%.5f y=%.5f yaw_deg=%.1f pitch_deg=%.1f\n",captureCathedralRoom,game.player.x,game.player.y,captureYawDegrees,capturePitchDegrees);
  }
- if(!SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS|SDL_INIT_AUDIO)){std::fprintf(stderr,"SDL: %s\n",SDL_GetError());return 1;}SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE,24);SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE,8);SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER,1);SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,cathedralSweep?1:2);SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,1);SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,cathedralSweep?0:SDL_GL_CONTEXT_PROFILE_COMPATIBILITY);SDL_Window* win=SDL_CreateWindow(RETRO_FPS_WINDOW_TITLE,1280,720,SDL_WINDOW_OPENGL|SDL_WINDOW_RESIZABLE);if(!win){SDL_Quit();return 2;}auto ctx=SDL_GL_CreateContext(win);if(!ctx){std::fprintf(stderr,"GL context: %s\n",SDL_GetError());SDL_DestroyWindow(win);SDL_Quit();return 3;}SDL_GL_SetSwapInterval(1);factoryPalette=profile.rgb;artSeed=game.factorySeed;auto art=createArt();Sound sound;SDL_SetWindowRelativeMouseMode(win,true);bool hasFocus=true,ignoreNextMouse=true;double pitch=(!capturePath.empty()?capturePitchDegrees*3.14159265358979323846/180.0:0.0),animation=0,flash=0,ambientClock=0;bool showControls=false;bool wasFire=false;int lastHealth=game.health,lastPickups=0;bool running=true;Uint64 prev=SDL_GetTicks();
+ if(!SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS|SDL_INIT_AUDIO)){std::fprintf(stderr,"SDL: %s\n",SDL_GetError());return 1;}SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE,24);SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE,8);SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER,1);SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,cathedralSweep?1:2);SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,1);SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,cathedralSweep?0:SDL_GL_CONTEXT_PROFILE_COMPATIBILITY);SDL_Window* win=SDL_CreateWindow(RETRO_FPS_WINDOW_TITLE,1280,720,SDL_WINDOW_OPENGL|SDL_WINDOW_RESIZABLE);if(!win){SDL_Quit();return 2;}auto ctx=SDL_GL_CreateContext(win);if(!ctx){std::fprintf(stderr,"GL context: %s\n",SDL_GetError());SDL_DestroyWindow(win);SDL_Quit();return 3;}SDL_GL_SetSwapInterval(1);WallBufferScope wallBufferScope;reportWallVboCapability();factoryPalette=profile.rgb;artSeed=game.factorySeed;auto art=createArt();Sound sound;SDL_SetWindowRelativeMouseMode(win,true);bool hasFocus=true,ignoreNextMouse=true;double pitch=(!capturePath.empty()?capturePitchDegrees*3.14159265358979323846/180.0:0.0),animation=0,flash=0,ambientClock=0;bool showControls=false;bool wasFire=false;int lastHealth=game.health,lastPickups=0;bool running=true;Uint64 prev=SDL_GetTicks();
+// Emit real sector benchmark context once, outside measurement and normal gameplay.
+const auto reportBenchmarkContext=[&](const char* mode,double cameraPitch){
+ const auto glText=[](GLenum name){const auto* value=glGetString(name);return value?reinterpret_cast<const char*>(value):"unknown";};
+ int pixelWidth=0,pixelHeight=0,swapInterval=0;
+ const bool sizeKnown=SDL_GetWindowSizeInPixels(win,&pixelWidth,&pixelHeight);
+ const bool swapKnown=SDL_GL_GetSwapInterval(&swapInterval);
+ std::fprintf(stderr,"FPS_BENCHMARK_DEVICE: vendor=%s | renderer=%s | gl_version=%s\n",
+              glText(GL_VENDOR),glText(GL_RENDERER),glText(GL_VERSION));
+ std::fprintf(stderr,"FPS_BENCHMARK_CONTEXT: mode=%s seed=%u level_seed=%u room=%d position=(%.9f,%.9f) yaw_rad=%.9f pitch_rad=%.9f fov_rad=%.9f drawable=%dx%d size_known=%d swap_interval=%d swap_known=%d\n",
+              mode,seed,profile.levelSeed,sector::locate(game.world,game.player),game.player.x,game.player.y,game.yaw,cameraPitch,settings.fov,
+              pixelWidth,pixelHeight,int(sizeKnown),swapInterval,int(swapKnown));
+};
 // Regression mode deliberately bypasses input, audio, simulation and wall-clock animation.
 // A complete camera revolution has identical poses regardless of machine speed.
 if(regressionFrames>0){
@@ -8538,8 +8898,14 @@ if(regressionFrames>0){
  const double hz=double(SDL_GetPerformanceFrequency());
  const double initialYaw=game.yaw;
  const double sweepPitch=cathedralSweep?capturePitchDegrees*3.14159265358979323846/180.:0.;
+ reportBenchmarkContext(cathedralSweep?"cathedral-sweep":"fixed-regression",sweepPitch);
  if(cathedralSweep)std::fprintf(stderr,"Renderer: %s, GL %s\n",glGetString(GL_RENDERER),glGetString(GL_VERSION));
+ auto arrayStart=cachedWallArrayBatches;
+ auto vboBatchesStart=wallBuffers.batches,vboHitsStart=wallBuffers.hits;
+ auto vboUploadedStart=wallBuffers.uploaded,vboFallbacksStart=wallBuffers.fallbacks;
  for(int frame=(cathedralSweep && quickSweep ? -2 : -60);frame<regressionFrames;++frame){
+  if(frame==0){arrayStart=cachedWallArrayBatches;vboBatchesStart=wallBuffers.batches;vboHitsStart=wallBuffers.hits;
+   vboUploadedStart=wallBuffers.uploaded;vboFallbacksStart=wallBuffers.fallbacks;}
   SDL_PumpEvents();
   const int pose=frame<0?0:frame;
   game.yaw=sector::wrappedYaw(initialYaw+6.283185307179586*double(pose)/regressionFrames);
@@ -8547,8 +8913,13 @@ if(regressionFrames>0){
   const double eye=(room>=0?game.world.rooms[room].floorAt(game.player):0)+1.62;
   frameRenderCounters={};
   const Uint64 start=SDL_GetPerformanceCounter();
+  const auto arraysBefore=cachedWallArrayBatches;
+  const auto verticesBefore=cachedWallArrayVertices;
   render(game,sweepPitch,eye,width,height,art,settings,0.,0.);
   if(cathedralSweep && frame>=0 && frame%(regressionFrames/4)==0){
+   if(cachedWallArraysEnabled())std::fprintf(stderr,"CACHED_WALL_ARRAY_CAPTURE: frame=%d batches=%llu vertices=%llu\n",
+    frame,static_cast<unsigned long long>(cachedWallArrayBatches-arraysBefore),
+    static_cast<unsigned long long>(cachedWallArrayVertices-verticesBefore));
    // The paired renders are outside the measured workload. Do not mix readback
    // latency or a second scene into the frame timing or submission counts.
    const auto saveView=[&](const char* suffix){
@@ -8593,8 +8964,16 @@ if(regressionFrames>0){
   if(frame>=0)out<<seed<<','<<frame<<','<<width<<','<<height<<','<<ms<<','
    <<frameRenderCounters.submissions<<','<<frameRenderCounters.architecturalPrimitives<<'\n';
  }
+ if(wallVboEnabled())std::fprintf(stderr,"WALL_VBO_MEASURED: batches=%llu hits=%llu uploaded_bytes=%llu buffers=%zu fallbacks=%llu\n",
+   static_cast<unsigned long long>(wallBuffers.batches-vboBatchesStart),static_cast<unsigned long long>(wallBuffers.hits-vboHitsStart),
+   static_cast<unsigned long long>(wallBuffers.uploaded-vboUploadedStart),wallBuffers.count(),static_cast<unsigned long long>(wallBuffers.fallbacks-vboFallbacksStart));
+ if(wallVboEnabled())std::fprintf(stderr,"WALL_VBO_TOTAL_INCLUDING_WARMUP: batches=%llu hits=%llu uploaded_bytes=%llu buffers=%zu fallbacks=%llu\n",
+   static_cast<unsigned long long>(wallBuffers.batches),static_cast<unsigned long long>(wallBuffers.hits),
+   static_cast<unsigned long long>(wallBuffers.uploaded),wallBuffers.count(),static_cast<unsigned long long>(wallBuffers.fallbacks));
+ if(cachedWallArraysEnabled())std::fprintf(stderr,"CACHED_WALL_ARRAY_SWEEP: batches=%llu\n",
+   static_cast<unsigned long long>(cachedWallArrayBatches-arrayStart));
  out.flush();const bool ok=bool(out);
- sound.close();SDL_GL_DestroyContext(ctx);SDL_DestroyWindow(win);SDL_Quit();
+ sound.close();wallBuffers.releaseAll();SDL_GL_DestroyContext(ctx);SDL_DestroyWindow(win);SDL_Quit();
  return ok?0:74;
 }
 // v2.444: FPS instrumentation in the ACTUAL cathedral/sector executable.
@@ -8602,8 +8981,10 @@ if(regressionFrames>0){
 const bool fpsBenchmark=autoBenchmarkSeconds>0 || [](){const char* e=std::getenv("RETRO_FPS_BENCHMARK");return e&&std::strcmp(e,"1")==0;}();
 std::ofstream fpsCsv;
 if(fpsBenchmark){fpsCsv.open("retro_fps_sector_fps.csv",std::ios::trunc);
+ reportBenchmarkContext("interactive",pitch);
  fpsCsv<<"elapsed_s,frames,average_fps,average_frame_ms,max_frame_ms,frames_over_33ms,frames_over_50ms,average_render_submit_ms,average_swap_wait_ms,max_render_submit_ms,average_gl_submissions,max_gl_submissions,average_architectural_primitives,max_architectural_primitives\n";
- std::fprintf(stderr,"FPS_BENCHMARK_STARTED: sector renderer; samples every 5 seconds\n");}
+ std::fprintf(stderr,"FPS_BENCHMARK_STARTED: sector renderer; samples every 5 seconds\n");
+ std::fprintf(stderr,"FPS_BENCHMARK_WALL_CACHE: %s\n",cachedWallArraysEnabled()?"enabled":"disabled");}
 Uint64 fpsWindowStart=SDL_GetPerformanceCounter(),fpsPrevious=fpsWindowStart;
 const Uint64 autoBenchmarkStart=fpsWindowStart;
 const double fpsCounterHz=double(SDL_GetPerformanceFrequency());
@@ -8992,4 +9373,4 @@ if(fpsBenchmark){
 }
 }
 if(fpsBenchmark)flushFpsSample(SDL_GetPerformanceCounter());
-GLuint ids[]={art.cathedralFloor,art.cathedralFloorAlt,art.basalt,art.metal,art.wall,art.floor,art.ceiling,art.enemy,art.health,art.ammo,art.weapon,art.heavy,art.runner,art.weapon2,art.wallAlt,art.floorAlt,art.ceilingAlt,art.barrel,art.key,art.switchPanel,art.cache,art.prop,art.enemyBack,art.enemySide,art.enemyWalk,art.enemyAttack,art.ornament,art.spire,art.crystal,art.arch};glDeleteTextures(30,ids);sound.close();SDL_GL_DestroyContext(ctx);SDL_DestroyWindow(win);SDL_Quit();return 0;}
+GLuint ids[]={art.cathedralFloor,art.cathedralFloorAlt,art.basalt,art.metal,art.wall,art.floor,art.ceiling,art.enemy,art.health,art.ammo,art.weapon,art.heavy,art.runner,art.weapon2,art.wallAlt,art.floorAlt,art.ceilingAlt,art.barrel,art.key,art.switchPanel,art.cache,art.prop,art.enemyBack,art.enemySide,art.enemyWalk,art.enemyAttack,art.ornament,art.spire,art.crystal,art.arch};glDeleteTextures(30,ids);sound.close();wallBuffers.releaseAll();SDL_GL_DestroyContext(ctx);SDL_DestroyWindow(win);SDL_Quit();return 0;}

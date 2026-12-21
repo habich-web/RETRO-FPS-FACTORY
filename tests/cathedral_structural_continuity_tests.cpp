@@ -22,6 +22,33 @@ int main() {
   }
   check(reveal.x(reveal.outerWidth,1.)==0,"both arch halves meet at crown");
  }
+ // Dense roof mesh and diagonal-rib samples: the faster integer sixth
+ // power must preserve the previous shape and seal every outer boundary.
+ for(double ceiling: {8.,13.,20.})for(double floor: {-1.,0.}){
+  const Profile roof=profile(ceiling,floor);
+  check(roof.rise>0. && roof.spring<ceiling,"vault profile has positive rise");
+  for(int iy=-20;iy<=20;++iy)for(int ix=-20;ix<=20;++ix){
+   const double u=double(ix)/20.,v=double(iy)/20.;
+   const double height=roof.elevation(u,v);
+   const double pointed=std::pow(std::max(0.,1.-std::abs(u)),.72);
+   const double cap=std::pow(std::max(0.,1.-std::pow(std::abs(v),6.)),.55);
+   const double original=roof.spring+roof.rise*pointed*cap;
+   check(std::isfinite(height)&&height>=roof.spring-1e-10&&
+         height<=roof.spring+roof.rise+1e-10,"valid mesh envelope");
+   check(std::abs(height-original)<1e-10,"roof profile shape preserved");
+   check(std::abs(height-roof.elevation(-u,-v))<1e-10,
+         "vault remains symmetric under sign inversion");
+   if(std::abs(ix)==20||std::abs(iy)==20)
+    check(height==roof.spring,"every roof boundary seals to springline");
+  }
+  for(int cx: {-1,1})for(int cy: {-1,1}){
+   const auto atWall=diagonalRib(roof,cx,cy,0.);
+   const auto atBoss=diagonalRib(roof,cx,cy,1.);
+   check(atWall.z==roof.spring,"diagonal rib bears at roof boundary");
+   check(std::abs(atBoss.z-(roof.spring+roof.rise))<1e-10,
+         "diagonal rib shares exact vault crossing apex");
+  }
+ }
  // A curved gallery roof can exceed the old fixed 40 mm overlap. Fit
  // both opposing curves and validate at independent, denser samples.
  for(double bend: {.02,.08,.24})for(bool reverse: {false,true}){

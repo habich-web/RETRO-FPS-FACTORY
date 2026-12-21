@@ -1,28 +1,24 @@
 name: Autonomous task readiness (no AI spend)
 on:
-  schedule:
-    - cron: '17 6 * * *'
   workflow_dispatch:
 permissions:
   contents: read
   issues: read
-  pull-requests: read
 concurrency:
   group: autonomous-task-readiness
   cancel-in-progress: true
 jobs:
   inspect:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 3
     steps:
-      - name: Inspect bounded agent-ready issue queue without modifying code
+      - name: Check API access and point to shared queue without modifying repository
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         shell: bash
         run: |
           set -euo pipefail
-          echo '## FPS Factory agent task readiness' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Read-only discovery; no AI coding runner is connected, and no code is generated.' >> "$GITHUB_STEP_SUMMARY"
-          gh api "repos/${GH_REPO}/issues?state=open&labels=agent-ready&per_page=100" --jq '.[] | select(.pull_request == null) | select(([.labels[].name] | index("blocked") or index("needs-human") or index("do-not-merge")) | not) | "- [#\(.number)](\(.html_url)) \(.title)"' >> "$GITHUB_STEP_SUMMARY"
-          echo 'PASS: task discovery completed. Agent execution remains disabled until scoped credentials, resource limits, and review are configured.' >> "$GITHUB_STEP_SUMMARY"
+          gh api "repos/${GH_REPO}" --jq '"Repository: " + .full_name'
+          echo "PASS: GitHub API accessible. No agent started, no code modified."
+          echo "Shared task ranking: https://github.com/habich-web/ADAPTIVE-GENERATION-QUALITY-ENGINE-CLEAN/actions/workflows/factory-task-queue.yml" >> "$GITHUB_STEP_SUMMARY"

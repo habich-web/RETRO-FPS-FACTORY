@@ -10,6 +10,7 @@ import shlex
 import shutil
 import subprocess
 import tempfile
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = ('mesh', 'profile', 'molding', 'ownership', 'supports')
@@ -27,7 +28,8 @@ def compiler_command():
 
 def native_probe(root, name):
     compiler = compiler_command()
-    with tempfile.TemporaryDirectory(prefix='rff-integrity-') as directory:
+    directory = tempfile.mkdtemp(prefix='rff-integrity-')
+    try:
         exe = Path(directory)/'probe.exe'
         source = root/'tests'/f'{name}.cpp'
         include = root/'engine/include'
@@ -37,6 +39,20 @@ def native_probe(root, name):
             args = ['-std=c++20', '-UNDEBUG', str(source), f'-I{include}', '-o', str(exe)]
         subprocess.run(compiler+args, cwd=directory, check=True, timeout=60, capture_output=True, text=True)
         subprocess.run([str(exe)], check=True, timeout=15, capture_output=True, text=True)
+    finally:
+        cleanup_probe(directory)
+
+
+def cleanup_probe(directory):
+    for attempt in range(6):
+        try:
+            shutil.rmtree(directory)
+            break
+        except PermissionError:
+            if attempt == 5:
+                print(f'WARNING: temporary probe cleanup deferred: {directory}')
+                break
+            time.sleep(0.5 * (attempt + 1))
 
 
 def audit(root=None):

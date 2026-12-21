@@ -1,9 +1,30 @@
 #include "cathedral_materials.hpp"
+#include "cathedral_lighting.hpp"
+#include "cathedral_atmosphere.hpp"
 #include <limits>
 #include <cstdlib>
 
 static void check(bool value){if(!value)std::abort();}
 int main(){
+ sector::World tiny;
+ tiny.rooms.resize(2);
+ tiny.rooms[0].kind=72;
+ tiny.rooms[0].walls.push_back({{0,0},{0,0},1});
+ tiny.rooms[1].walls.push_back({{0,0},{0,.02},0});
+ check(!cathedral::thresholdMasonry(tiny,{},1));
+ tiny.rooms[0].walls[0].b={0,.02};
+ check(cathedral::thresholdMasonry(tiny,{},1));
+ const auto small=cathedral::atmosphere(10,10,8,0);
+ const auto large=cathedral::atmosphere(60,80,30,0);
+ const auto invalid=cathedral::atmosphere(std::numeric_limits<double>::quiet_NaN(),-1,0,0);
+ check(large.end>small.end);
+ check(invalid.start>=12.f && invalid.end>=invalid.start+20.f);
+ check(cathedral::atmosphere(10,10,8,1).red>small.red);
+ check(cathedral::lightFalloff(0,0,0)>cathedral::lightFalloff(6,0,0));
+ check(cathedral::lightFalloff(12,0,0)==0.f);
+ check(cathedral::lightFalloff(100,0,0)==0.f);
+ check(cathedral::lightFalloff(std::numeric_limits<double>::quiet_NaN(),0,0)==0.f);
+ check(cathedral::lightFalloff(3,4,0)==cathedral::lightFalloff(-3,-4,0));
  sector::World world;
  world.rooms.resize(3);
  world.rooms[0].kind=72;
