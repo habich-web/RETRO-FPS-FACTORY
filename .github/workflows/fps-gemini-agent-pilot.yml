@@ -29,18 +29,25 @@ jobs:
           MANUAL_ISSUE: ${{ inputs.issue_number }}
         run: |
           python3 - <<'PY'
-          import json, os, subprocess
+          import json, os, subprocess, re
           def api(path):
               return json.loads(subprocess.check_output(['gh', 'api', path], text=True))
           repo = os.environ['GITHUB_REPOSITORY']
           manual = os.environ.get('MANUAL_ISSUE', '')
           owner = repo.split('/')[0]
+          from tools.fps_gemini_agent_pilot import scoped_target
+          def scoped(issue):
+              try:
+                  scoped_target(issue)
+                  return True
+              except ValueError:
+                  return False
           def eligible(issue):
               labels = {x['name'] for x in issue['labels']}
               return ('pull_request' not in issue and issue['state'] == 'open'
                       and issue['user']['login'] == owner and 'agent-ready' in labels
                       and not labels & {'blocked','needs-human','do-not-merge'}
-                      and 'README' in (issue['title'] + ' ' + (issue.get('body') or '')).upper())
+                      and scoped(issue))
           prs = api(f'repos/{repo}/pulls?state=all&per_page=100')
           prefix = 'fps-agent/issue-'
           active = any(p['state'] == 'open' and p['head']['ref'].startswith(prefix) for p in prs)
@@ -73,8 +80,6 @@ jobs:
                       number = issue['number']
                       if 'pull_request' in issue or labels & {'blocked','needs-human','do-not-merge'}:
                           continue
-                      if 'README' not in (issue['title'] + ' ' + body).upper():
-                          continue
                       if any(p['head']['ref'].startswith(f'{prefix}{number}-') for p in prs):
                           continue
                       selected = str(number)
@@ -84,7 +89,7 @@ jobs:
               out.write(f'run_agent={str(bool(selected)).lower()}\n')
           print(f'Selected issue: {selected or "none; no Gemini call"}')
           PY
-      - name: Make bounded documentation edit and open review PR
+      - name: Make bounded scoped edit and open review PR
         if: steps.select.outputs.run_agent == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
