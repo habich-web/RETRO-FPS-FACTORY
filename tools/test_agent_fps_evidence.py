@@ -1,9 +1,11 @@
 from pathlib import Path
 import json
+import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from zipfile import ZipFile
 
@@ -23,6 +25,19 @@ class TestFpsEvidence(unittest.TestCase):
         self.log = self.reports / "fps_benchmark_stdout.log"
         self.distribution = self.reports / "fps_frame_distribution.txt"
 
+    def mark_fresh(self):
+        # Windows filesystem timestamps can be slightly ahead of time.time()
+        # immediately after a fixture write. Make fresh inputs unambiguous.
+        stamp = time.time() - 2
+        for path in (self.csv, self.summary, self.log, self.distribution,
+                     self.reports / "fps_device_info.txt"):
+            if path.is_file():
+                os.utime(path, (stamp, stamp))
+
+    def verify_fixture(self, *, extract=False):
+        self.mark_fresh()
+        return validate(self.reports, extract=extract)
+
     def prepare(self, count=60):
         self.csv.write_text(
             "elapsed_s,frames,average_fps,average_render_submit_ms,average_swap_wait_ms\n"
@@ -40,6 +55,7 @@ class TestFpsEvidence(unittest.TestCase):
         )
 
     def launcher_step(self):
+        self.mark_fresh()
         return subprocess.run([sys.executable, str(TOOLS / "verify_fps_evidence.py"),
                                str(self.reports)], capture_output=True, text=True)
 
@@ -47,10 +63,10 @@ class TestFpsEvidence(unittest.TestCase):
         self.prepare()
         result = self.launcher_step()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(validate(self.reports), (5, 300))
+        self.assertEqual(self.verify_fixture(), (5, 300))
         self.distribution.write_text(self.distribution.read_text().replace("16.000000", "15.000000"))
         with self.assertRaisesRegex(ValueError, "differs from the benchmark log"):
-            validate(self.reports)
+            self.verify_fixture()
 
     def test_fresh_mismatched_counts(self):
         self.prepare()
@@ -62,7 +78,7 @@ class TestFpsEvidence(unittest.TestCase):
         self.set_log(300)
         self.summary.write_text(json.dumps({**summarize(self.csv), "frames": 600}))
         with self.assertRaisesRegex(ValueError, "distribution=300, CSV=300, summary=600"):
-            validate(self.reports, extract=True)
+            self.verify_fixture(extract=True)
 
     def test_zip_entry_point_rejects_mismatched_fresh_evidence(self):
         self.reports = self.reports / "reports"
@@ -89,17 +105,19 @@ class TestFpsEvidence(unittest.TestCase):
         (self.reports / "fps_device_info.txt").write_text(
             "FPS_BENCHMARK_DEVICE: test\nFPS_BENCHMARK_CONTEXT: test\n")
         self.prepare()
-        validate(self.reports, extract=True)
+        self.verify_fixture(extract=True)
         packaging = [sys.executable, str(tools / "package_cathedral_evidence.py")]
         archive = self.reports / "CATHEDRAL_SEND_TO_CHATGPT.zip"
         self.set_log(600)
         self.distribution.write_text(self.log.read_text())
+        self.mark_fresh()
         result = subprocess.run(packaging, capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("distribution=600, CSV=300, summary=300", result.stderr)
         self.assertFalse(archive.exists())
         self.set_log(300)
-        validate(self.reports, extract=True)
+        self.verify_fixture(extract=True)
+        self.mark_fresh()
         result = subprocess.run(packaging, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         with ZipFile(archive) as bundle:
@@ -109,11 +127,21 @@ class TestFpsEvidence(unittest.TestCase):
 
     def test_under_100_and_duplicate_or_malformed_report(self):
         self.prepare(count=15)
-        self.assertEqual(validate(self.reports, extract=True), (5, 75))
+        self.assertEqual(self.verify_fixture(extract=True), (5, 75))
         self.set_log(75, repeat=2)
         with self.assertRaisesRegex(ValueError, "exactly one"):
-            validate(self.reports, extract=True)
+            self.verify_fixture(extract=True)
         self.set_log(75)
         self.log.write_text(self.log.read_text().replace("p95_ms=30.000000", "p95_ms=12.000000"))
         with self.assertRaisesRegex(ValueError, "invalid frame count or timing"):
-            validate(self.reports, extract=True)
+            self.verify_fixture(extract=True)
+
+    def test_stale_and_future_csv_are_rejected(self):
+        self.prepare()
+        self.mark_fresh()
+        now = time.time()
+        for stamp in (now - 181, now + 5):
+            with self.subTest(stamp=stamp):
+                os.utime(self.csv, (stamp, stamp))
+                with self.assertRaisesRegex(ValueError, "missing or stale FPS CSV"):
+                    validate(self.reports, extract=True, now=now)
