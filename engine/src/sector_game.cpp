@@ -54,6 +54,8 @@ void selectWeapon(Game& g,int weapon){if(weapon>=0&&weapon<=1)g.weapon=weapon;}
 // Both reciprocal walls are updated together, for player, AI and raycasting.
 bool doorBlocks(const Game&,const Door& d){return !std::isfinite(d.openness)||d.openness<0.92;}
 void updateDoors(Game& g,double dt){
+ if(dt<0. && std::isfinite(dt))return;
+ if(!std::isfinite(dt))dt=0.;
  for(auto& d:g.doors){
   double next=std::clamp(d.openness+(d.open?1.:-1.)*dt*1.8,0.,1.);
   // Do not shut a moving door onto the player or a living enemy.
@@ -134,8 +136,8 @@ void tick(Game& g,double dt){
  }else if(visible&&a.cooldown<=0){g.health=std::max(0,g.health-(a.kind==EnemyKind::Heavy?14:a.kind==EnemyKind::Runner?5:8));g.damageFlash=.24;a.cooldown=a.kind==EnemyKind::Runner?.65:a.kind==EnemyKind::Heavy?1.6:1.1;}
 
  }collect(g);int playerRoom=locate(g.world,g.player);if(playerRoom>=0&&g.world.rooms[playerRoom].kind==90&&std::find(g.discoveredSecrets.begin(),g.discoveredSecrets.end(),playerRoom)==g.discoveredSecrets.end()){g.discoveredSecrets.push_back(playerRoom);++g.secretsFound;g.ammo+=10;}if(g.health>0&&len2(g.player-g.world.goal)<1.1*1.1&&objectiveSatisfied(g))g.completed=true;}
-bool reload(Game& g){if(g.reloadTimer>0||g.magazines[g.weapon]>=g.magazineCapacity[g.weapon]||g.weaponAmmo[g.weapon]<=g.magazines[g.weapon])return false;int amount=std::min(g.magazineCapacity[g.weapon]-g.magazines[g.weapon],g.weaponAmmo[g.weapon]-g.magazines[g.weapon]);g.magazines[g.weapon]+=amount;g.reloadTimer=g.weapon==0?.85:1.35;return true;}
-bool fire(Game& g){g.lastShotHit=false;if(g.magazines[g.weapon]==0 && g.reloadTimer<=0){reload(g);return false;}if(g.ammo<=0||g.weaponAmmo[g.weapon]<=0||g.magazines[g.weapon]<=0||g.reloadTimer>0||g.fireCooldown>0||g.health<=0)return false;--g.ammo;--g.weaponAmmo[g.weapon];--g.magazines[g.weapon];g.muzzleFlash=.13;g.fireCooldown=g.factoryWeaponCooldownMs[g.weapon]/1000.;g.recoil=std::min(1.,g.recoil+(g.weapon==0?.12:.38));
+bool reload(Game& g){if(g.weapon<0||g.weapon>=2)return false;if(g.reloadTimer>0||g.magazines[g.weapon]>=g.magazineCapacity[g.weapon]||g.weaponAmmo[g.weapon]<=g.magazines[g.weapon])return false;int amount=std::min(g.magazineCapacity[g.weapon]-g.magazines[g.weapon],g.weaponAmmo[g.weapon]-g.magazines[g.weapon]);g.magazines[g.weapon]+=amount;g.reloadTimer=g.weapon==0?.85:1.35;return true;}
+bool fire(Game& g){if(g.weapon<0||g.weapon>=2)return false;g.lastShotHit=false;if(g.magazines[g.weapon]==0 && g.reloadTimer<=0){reload(g);return false;}if(g.ammo<=0||g.weaponAmmo[g.weapon]<=0||g.magazines[g.weapon]<=0||g.reloadTimer>0||g.fireCooldown>0||g.health<=0)return false;--g.ammo;--g.weaponAmmo[g.weapon];--g.magazines[g.weapon];g.muzzleFlash=.13;g.fireCooldown=g.factoryWeaponCooldownMs[g.weapon]/1000.;g.recoil=std::min(1.,g.recoil+(g.weapon==0?.12:.38));
  V dir{std::cos(g.yaw),std::sin(g.yaw)};int room=locate(g.world,g.player);if(room<0)return true;
  double z=g.world.rooms[room].floorAt(g.player)+1.62;
  auto wall=trace(g.world,g.player,dir,35,z,room);double nearest=wall.hit?wall.distance:35.;int target=-1;

@@ -9,8 +9,12 @@ for /f "usebackq delims=" %%V in ("VERSION") do set "EXPECTED_VERSION=%%V"
 findstr /X /C:"RETRO FPS FACTORY %EXPECTED_VERSION%" "reports\fps_executable_identity.txt" >nul
 if errorlevel 1 (echo ERROR: FPS executable version mismatch. & exit /b 1)
 rem Delete old results BEFORE the run: stale FPS evidence is never acceptable.
-if exist "reports\retro_fps_sector_fps.csv" del /q "reports\retro_fps_sector_fps.csv"
+for %%F in ("retro_fps_sector_fps.csv" "fps_summary.json" "fps_device_info.txt" "fps_frame_distribution.txt" "fps_benchmark_stdout.log") do (
+  if exist "reports\%%~F" del /q "reports\%%~F"
+  if exist "reports\%%~F" (echo ERROR: Could not remove stale %%~F. & exit /b 1)
+)
 if exist "dist\RetroFPS\retro_fps_sector_fps.csv" del /q "dist\RetroFPS\retro_fps_sector_fps.csv"
+if exist "dist\RetroFPS\retro_fps_sector_fps.csv" (echo ERROR: Could not remove stale game CSV. & exit /b 1)
 rem A performance benchmark must measure normal gameplay, not diagnostic tracing.
 rem Clear inherited audit/isolation switches for this process only; manual audit tools remain available.
 set "RETRO_FPS_GEOMETRY_PROBE="
@@ -55,13 +59,9 @@ findstr /C:"FPS_BENCHMARK_DEVICE:" "reports\fps_device_info.txt" >nul
 if errorlevel 1 (echo ERROR: Missing GPU/OpenGL device information. & exit /b 1)
 findstr /C:"FPS_BENCHMARK_CONTEXT:" "reports\fps_device_info.txt" >nul
 if errorlevel 1 (echo ERROR: Missing resolution/VSync context information. & exit /b 1)
-python "tools\verify_auto_fps.py" "reports\retro_fps_sector_fps.csv"
-if errorlevel 1 (echo ERROR: FPS report verification failed. & exit /b 1)
 python "tools\summarize_fps_benchmark.py" "reports\retro_fps_sector_fps.csv" --json-output "reports\fps_summary.json"
 if errorlevel 1 (echo ERROR: FPS summary generation failed. & exit /b 1)
-findstr /B /C:"FPS_FRAME_DISTRIBUTION:" "reports\fps_benchmark_stdout.log" > "reports\fps_frame_distribution.txt"
-if errorlevel 1 (echo ERROR: Missing per-frame distribution evidence. & exit /b 1)
-findstr /C:"median_ms=" /C:"p95_ms=" /C:"one_percent_low_fps=" "reports\fps_frame_distribution.txt" >nul
-if errorlevel 1 (echo ERROR: Incomplete per-frame distribution evidence. & exit /b 1)
-echo PASS: Fresh benchmark CSV and summary verified and ready for capture ZIP.
+python "tools\verify_fps_evidence.py" "reports"
+if errorlevel 1 (echo ERROR: Benchmark evidence verification failed. & exit /b 1)
+echo Fresh benchmark evidence is ready for capture ZIP.
 exit /b 0
