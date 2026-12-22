@@ -37,7 +37,7 @@ int main(){
  assert(!fire(g));for(int i=0;i<5;++i)tick(g,.05);assert(fire(g));
  g.health=60;g.actors.push_back({p,ActorType::Health,1,true,0});collect(g);assert(g.health==90&&g.pickups==1);
  g.actors.push_back({p,ActorType::Ammo,1,true,0});int ammo=g.ammo;collect(g);assert(g.ammo==ammo+20&&g.pickups==2);
- // Direct door updates must ignore non-finite delta time without corrupting openness or connectivity.
+ // Direct door updates must ignore negative and non-finite delta time without corrupting openness or connectivity.
  {
   auto probe=newGame(42);assert(!probe.doors.empty());
   const auto original=probe.doors.front();
@@ -45,7 +45,7 @@ int main(){
   const auto reverse=probe.world.rooms[original.otherRoom].walls[original.otherWall].neighbor;
   probe.doors.front().open=true;probe.doors.front().openness=.5;
   const double openness=probe.doors.front().openness;
-  for(double invalidDt : {std::numeric_limits<double>::quiet_NaN(),inf,-inf}){
+  for(double invalidDt : {std::numeric_limits<double>::quiet_NaN(),inf,-inf,-.1,-1.}){
    updateDoors(probe,invalidDt);
    assert(std::isfinite(probe.doors.front().openness));
    assert(probe.doors.front().openness==openness);
