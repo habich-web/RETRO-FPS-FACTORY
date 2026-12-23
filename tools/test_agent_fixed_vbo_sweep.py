@@ -35,11 +35,12 @@ class VboSweepTests(unittest.TestCase):
             exe.write_bytes(b"original")
             def run(*args, **kwargs):
                 exe.write_bytes(b"changed")
-                return SimpleNamespace(stderr=b"", check_returncode=lambda: None)
+                return SimpleNamespace(stdout=b"diagnostic", stderr=b"", check_returncode=lambda: None)
             with patch("sys.argv", ["sweep", str(exe), str(Path(directory) / "report")]), patch("fixed_vbo_sweep.subprocess.run", side_effect=run) as mocked:
                 with self.assertRaisesRegex(ValueError, "Executable changed"):
                     main()
                 self.assertEqual(mocked.call_count, 1)
+                self.assertEqual((Path(directory) / "report" / "0-cpu.stdout.log").read_bytes(), b"diagnostic")
                 self.assertFalse((Path(directory) / "report" / "fixed_vbo_sweep.json").exists())
 
     def test_matched_comparison_never_promotes(self):

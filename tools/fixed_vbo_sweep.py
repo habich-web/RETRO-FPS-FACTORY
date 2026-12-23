@@ -79,6 +79,7 @@ def main():
                                  "--regression-csv", str(path)], cwd=exe.parent, env=env,
                                 timeout=300, capture_output=True)
         (folder / f"{index}-{mode}.log").write_bytes(result.stderr)
+        (folder / f"{index}-{mode}.stdout.log").write_bytes(result.stdout)
         result.check_returncode()
         if hashlib.sha256(exe.read_bytes()).hexdigest() != digest:
             raise ValueError("Executable changed during comparison")
