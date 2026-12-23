@@ -29,3 +29,21 @@ class BenchmarkTests(unittest.TestCase):
             with self.subTest(bad=bad):
                 with self.assertRaises((ValueError, TypeError)):
                     self.run_rows([[5, 50, 10, 1, 0]]*5 + [bad])
+
+
+    def test_benchmark_exports_per_frame_distribution_and_packages_fresh_evidence(self):
+        root = Path(__file__).resolve().parents[1]
+        source = (root / "engine/src/sector_demo.cpp").read_text(encoding="utf-8")
+        batch = (root / "tools/commands/AUTO_BENCHMARK_FPS.bat").read_text(encoding="utf-8")
+        package = (root / "tools/package_cathedral_evidence.py").read_text(encoding="utf-8")
+        self.assertIn("class BenchmarkFrameTimes", source)
+        self.assertEqual(source.count("benchmarkTimes.add(frameMs);"), 1)
+        self.assertIn("benchmarkTimes.report(stderr);", source)
+        self.assertIn("FPS_FRAME_DISTRIBUTION:", source)
+        self.assertIn("fps_frame_distribution.txt", batch)
+        helper = (root / "tools/verify_fps_evidence.py").read_text(encoding="utf-8")
+        self.assertIn("FPS_FRAME_DISTRIBUTION:", helper)
+        self.assertLess(batch.index("verify_fps_evidence.py"), batch.index("Fresh benchmark evidence is ready"))
+        self.assertIn("validate(reports", package)
+        self.assertIn("fps_frame_distribution.txt", package)
+        self.assertIn("performance/fps_frame_distribution.txt", package)
