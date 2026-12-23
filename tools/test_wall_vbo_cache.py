@@ -90,6 +90,16 @@ int main(){
  assert(trySubmitWallVbo(key,mesh));
  assert(frameRenderCounters.submissions==4&&frameRenderCounters.architecturalPrimitives==4);
  wallBuffers.releaseAll();assert(deleted==4&&binding==17&&!depth);
+ // Repeated level regeneration must not accumulate live buffers.
+ for(unsigned level=4;level<132;++level){
+  wallBuffers.beginLevel(level,2);
+  assert(trySubmitWallVbo(key,mesh));
+  assert(wallBuffers.count()==1&&generated-deleted==1);
+  wallBuffers.releaseAll();
+  assert(wallBuffers.count()==0&&generated==deleted&&binding==17&&!depth);
+  wallBuffers.releaseAll();
+  assert(generated==deleted);
+ }
 }
 """
 with tempfile.TemporaryDirectory() as tmp:
