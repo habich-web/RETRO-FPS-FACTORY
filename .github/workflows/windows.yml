@@ -29,7 +29,11 @@ jobs:
             if ($line -eq '') { break }
             if ($line -match '^parent [0-9a-f]{40}$') { $line.Substring(7) }
           })
-          if ($parents.Count -ne 2 -or $parents[0] -ne $event.pull_request.base.sha -or $parents[1] -ne $event.pull_request.head.sha) {
+          $expectedBase = [string]$event.pull_request.base.sha
+          $expectedHead = [string]$event.pull_request.head.sha
+          Write-Host "Expected base/head: $expectedBase $expectedHead"
+          Write-Host "Actual checkout: $actual; parents: $($parents -join ' ')"
+          if ($expectedBase -notmatch '^[0-9a-f]{40}$' -or $expectedHead -notmatch '^[0-9a-f]{40}$' -or $parents.Count -ne 2 -or $parents[0] -cne $expectedBase -or $parents[1] -cne $expectedHead) {
             throw "Checkout parents differ from event base/head"
           }
       - name: Agent regression tests
