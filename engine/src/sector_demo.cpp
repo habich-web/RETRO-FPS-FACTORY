@@ -1683,7 +1683,7 @@ static bool isDoorWall(size_t room,size_t wall,const std::vector<sector::Door>& 
 }
 static bool isGothicMasonryKind(int kind);
 extern bool gothicMasonryRoom;
-void architecture(const sector::World& world,const sector::Room& r,size_t index,const Art& art,double distanceSquared,uint32_t seed,const std::vector<sector::Door>& doors){
+void architecture(const sector::World& world,const sector::Room& r,size_t index,const Art& art,double distanceSquared,sector::V cameraPosition,uint32_t seed,const std::vector<sector::Door>& doors){
  // Architectural ornaments use textured masonry, untextured ribs and trim.
  // Keep their GL state local so no roof/portal decoration can contaminate
  // the following room's materials, even when an early cull returns.
@@ -3751,14 +3751,21 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
   // diagnostic state and audit owner. Open lazily after validation, and close
   // before perimeter geometry can change primitive type or render state.
   bool roofBatchOpen=false;
+  // Opt-in room-wide LOD: every ear shares the same lattice resolution.
+  // Default and architecture evidence runs retain the original geometry.
+  const char* lod=std::getenv("RETRO_FPS_VAULT_LOD");
+  // Conservative distance to the room bounds keeps nearby large vaults detailed.
+  const double dx=std::max(0.,std::max(minX-cameraPosition.x,cameraPosition.x-maxX));
+  const double dy=std::max(0.,std::max(minY-cameraPosition.y,cameraPosition.y-maxY));
+  const double lodDistanceSquared=dx*dx+dy*dy;
+  const int steps=(lod && lod[0]=='1' && lod[1]=='\0') ?
+      (lodDistanceSquared>60.*60.?2:lodDistanceSquared>35.*35.?3:6):6;
   const auto subdivide=[&](sector::V a,sector::V b,sector::V c)->bool{
    if(!roofTriangleValid(a,b,c)){
     ++rejectedRoofTriangles;
     return false;
    }
    ++acceptedRoofTriangles;
-   // Fixed 6x6 triangular lattice; matching heightfield on shared edges.
-   constexpr int steps=6;
    const auto point=[&](int i,int j){
     return a+(b-a)*(double(i)/steps)+(c-a)*(double(j)/steps);
    };
@@ -6606,7 +6613,7 @@ if(sectorOrnamentVisible && !isolateCathedralArchitecture && isolatePass!="decor
   else {glEnable(GL_DEPTH_TEST);glDepthMask(GL_TRUE);}
   glEnable(GL_POLYGON_OFFSET_FILL);glPolygonOffset(-1.f,-1.f);
   beginRoofProbe();probeRoofColor=true;
-  architecture(w,ornamentRoom,roomIndex,art,distance2,game.factorySeed,game.doors);
+  architecture(w,ornamentRoom,roomIndex,art,distance2,p,game.factorySeed,game.doors);
   probeRoofColor=false;endRoofProbe(fogOn,alphaOn);
   glDisable(GL_POLYGON_OFFSET_FILL);
   if(sectorArchitectureDiagnostic==1){glDepthMask(GL_TRUE);if(depthOn)glEnable(GL_DEPTH_TEST);}
