@@ -14,7 +14,7 @@ GAME = ROOT / "dist" / "RetroFPS"
 FRAMES = 360
 
 
-def parse(path, log, cached):
+def parse(path, log, cached, *, vbo=False):
     def single(prefix):
         lines = [line for line in log.splitlines() if line.startswith(prefix)]
         if len(lines) != 1:
@@ -29,7 +29,7 @@ def parse(path, log, cached):
         raise ValueError("Unexpected camera mode, seed or display settings")
     prefix = "CACHED_WALL_ARRAY_SWEEP:"
     if cached:
-        if not re.fullmatch(prefix + r" batches=[1-9]\d*", single(prefix)):
+        if not re.fullmatch(prefix + (r" batches=0" if vbo else r" batches=[1-9]\d*"), single(prefix)):
             raise ValueError("No cached batches")
     elif prefix in log:
         raise ValueError("Cache active during baseline")
