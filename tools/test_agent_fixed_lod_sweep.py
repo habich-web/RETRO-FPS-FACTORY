@@ -71,8 +71,8 @@ class VboEvidenceTests(unittest.TestCase):
     def test_verified_activity(self):
         from fixed_lod_sweep import verify_vbo
         good = "WALL_VBO_MEASURED: batches=20 hits=19 uploaded_bytes=0 buffers=2 fallbacks=0"
-        verify_vbo(good, True)
-        verify_vbo("", False)
+        self.assertEqual(verify_vbo(good, True), {"batches":20,"hits":19,"uploaded_bytes":0,"buffers":2,"fallbacks":0})
+        self.assertIsNone(verify_vbo("", False))
         for log in ("", good.replace("hits=19","hits=0"), good.replace("fallbacks=0","fallbacks=1"), good+"\n"+good):
             with self.assertRaises(ValueError):
                 verify_vbo(log, True)
