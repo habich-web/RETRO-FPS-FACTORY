@@ -1728,6 +1728,22 @@ void architecture(const sector::World& world,const sector::Room& r,size_t index,
  // re-enable texturing. Restore it before the first decorative primitive.
  glEnable(GL_TEXTURE_2D);
  glBindTexture(GL_TEXTURE_2D,gothicMasonryRoom?art.basalt:((theme&1)?art.wallAlt:art.wall));
+ const char* detailLod=std::getenv("RETRO_FPS_DETAIL_LOD");
+ const bool detailLodEnabled=detailLod && std::strcmp(detailLod,"1")==0;
+ // Room distance is invariant across all its walls.
+ // Conservative lower bound: a large room may have nearby walls even when its center is far away.
+ const char* vaultLod=std::getenv("RETRO_FPS_VAULT_LOD");
+ const bool vaultLodEnabled=vaultLod && std::strcmp(vaultLod,"1")==0;
+ double nearestRoomDistance=0.;
+ if(detailLodEnabled || vaultLodEnabled){
+  double radiusSquared=0.;
+  for(const auto& wall:r.walls){
+   radiusSquared=std::max({radiusSquared,sector::len2(wall.a-r.center),sector::len2(wall.b-r.center)});
+  }
+  nearestRoomDistance=std::max(0.,std::sqrt(distanceSquared)-std::sqrt(radiusSquared));
+ }
+ const bool distantDetail=detailLodEnabled && nearestRoomDistance>40.;
+ const bool mediumDetail=detailLodEnabled && nearestRoomDistance>25.;
  // Massive layered pilasters: recessed shaft, pedestal, capital and upper cornice.
  for(size_t j=0;j<r.walls.size();++j){const auto& wall=r.walls[j];
   WallAuditScope wallOwner(static_cast<int>(index),static_cast<int>(j),wall.neighbor,"architectural_decoration");
@@ -1737,8 +1753,14 @@ void architecture(const sector::World& world,const sector::Room& r,size_t index,
   if(wall.neighbor>=0 || doorway)continue;
   const sector::V d=wall.b-wall.a;double len=std::sqrt(sector::len2(d));if(len<2.7)continue;
   const sector::V normal=roomFacingNormal(r,d);
+  // Opt-in experiment: reduce decorative pilasters only; retain roofs and walls.
   const int count=std::min(4,std::max(1,int(len/4.0)));
-  for(int k=1;k<=count;++k){double t=double(k)/(count+1);sector::V center=wall.a+d*t;
+  for(int k=1;k<=count;++k){
+   // Keep the surviving pilaster at its original position across LOD transitions.
+   // Medium distance keeps alternating original positions; far keeps one.
+   if(distantDetail && k!=(count+1)/2)continue;
+   if(mediumDetail && !distantDetail && k%2!=((count+1)/2)%2)continue;
+   double t=double(k)/(count+1);sector::V center=wall.a+d*t;
    double base=r.floorAt(center),height=r.ceil-base;if(height<2.4)continue;
    const double width=.15+double((theme>>(k%16))&3)*.025;
    for(int tier=0;tier<3;++tier){double bottom=tier==0?base+.02:tier==1?base+.34:r.ceil-.38;
@@ -3750,6 +3772,7 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
   // All accepted ears and recovery triangles share this room's texture,
   // diagnostic state and audit owner. Open lazily after validation, and close
   // before perimeter geometry can change primitive type or render state.
+  const int vaultLodSteps=(vaultLodEnabled && nearestRoomDistance>40.)?3:6;
   bool roofBatchOpen=false;
   const auto subdivide=[&](sector::V a,sector::V b,sector::V c)->bool{
    if(!roofTriangleValid(a,b,c)){
@@ -3758,12 +3781,13 @@ const bool vaultRoomAllowed=!vaultRoomFilter || std::string(vaultRoomFilter)==st
    }
    ++acceptedRoofTriangles;
    // Fixed 6x6 triangular lattice; matching heightfield on shared edges.
-   constexpr int steps=6;
+   constexpr int maxSteps=6;
+   const int steps=vaultLodSteps;
    const auto ab=b-a,ac=c-a;
    const auto point=[&](int i,int j){
     return a+ab*(double(i)/steps)+ac*(double(j)/steps);
    };
-   sector::V lattice[steps+1][steps+1];
+   sector::V lattice[maxSteps+1][maxSteps+1];
    for(int i=0;i<=steps;++i)for(int j=0;j<=steps-i;++j)lattice[i][j]=point(i,j);
    if(!roofBatchOpen){auditedBegin(GL_TRIANGLES);roofBatchOpen=true;}
    for(int i=0;i<steps;++i)for(int j=0;j<steps-i;++j){
@@ -6590,9 +6614,25 @@ const bool isolateCathedralArchitecture=[](){
  return flag && std::strcmp(flag,"1")==0;
 }();
 if(sectorOrnamentVisible && !isolateCathedralArchitecture && isolatePass!="decoration"){
+ const char* ornamentRoomFilter=std::getenv("RETRO_FPS_ORNAMENT_ROOM");
+ const std::string ornamentRoomSelection=ornamentRoomFilter?ornamentRoomFilter:"";
+ const char* farCull=std::getenv("RETRO_FPS_ARCH_FAR_CULL");
+ const bool farCullEnabled=farCull && std::strcmp(farCull,"1")==0;
+ const double radialLimit=farCullEnabled?farPlane*std::sqrt(1.+(top/nearPlane)*(top/nearPlane)*(1.+aspect*aspect)):0.;
  for(size_t roomIndex=0;roomIndex<w.rooms.size();++roomIndex){
+  if(ornamentRoomFilter && ornamentRoomSelection!=std::to_string(roomIndex))continue;
   const auto& ornamentRoom=w.rooms[roomIndex];
   const double distance2=sector::len2(ornamentRoom.center-p);
+  // Horizontal bounds only: skip rooms wholly beyond the projection far distance.
+  // Extra margin covers ordinary architectural protrusions; opt-in experiment.
+  if(farCullEnabled && !ornamentRoomFilter && distance2>radialLimit*radialLimit){
+   double radius2=0.;
+   for(const auto& wall:ornamentRoom.walls){
+    radius2=std::max({radius2,sector::len2(wall.a-ornamentRoom.center),sector::len2(wall.b-ornamentRoom.center)});
+   }
+   // A far plane is view-depth, not radial distance: do not use 120 as a radial cutoff.
+   if(std::sqrt(distance2)>radialLimit+std::sqrt(radius2)+20.)continue;
+  }
   // Apply the existing distance policy before per-room lighting and GL state queries.
   // Canopies and adaptive vaults own the roof even at the far end of a sight line.
   if(ornamentRoom.walls.size()<3 || (distance2>70.*70. &&
@@ -6600,8 +6640,6 @@ if(sectorOrnamentVisible && !isolateCathedralArchitecture && isolatePass!="decor
   ArchitectureTraceScope roomTrace(static_cast<int>(roomIndex));
   // Diagnostic-only ornament ownership isolation: keep ordinary gameplay unchanged.
   // Use alongside ceiling/vault room filters to distinguish roof from decoration.
-  const char* ornamentRoomFilter=std::getenv("RETRO_FPS_ORNAMENT_ROOM");
-  if(ornamentRoomFilter && std::string(ornamentRoomFilter)!=std::to_string(roomIndex))continue;
   setRoomLights(ornamentRoom,game.factorySeed);if(isolatePass=="lighting")roomLights.clear();
   PrimitivePassScope pass("architectural_decoration");
   const bool fogOn=glIsEnabled(GL_FOG)==GL_TRUE,alphaOn=glIsEnabled(GL_ALPHA_TEST)==GL_TRUE;
