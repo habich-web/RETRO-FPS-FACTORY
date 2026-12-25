@@ -79,5 +79,26 @@ class VboEvidenceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             verify_vbo(good, False)
 
+class CacheRouteTests(unittest.TestCase):
+    def test_vbo_route_does_not_require_legacy_batches(self):
+        from fixed_cache_sweep import parse
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        log = ("FPS_BENCHMARK_DEVICE: test\n"
+               "FPS_BENCHMARK_CONTEXT: mode=fixed-regression seed=18484 size_known=1 swap_known=1 swap_interval=0 drawable=1280x720\n"
+               "CACHED_WALL_ARRAY_SWEEP: batches=0")
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "frames.csv"
+            path.write_text("frame,seed,width,height,frame_ms,architectural_primitives\n" +
+                            "".join(f"{i},18484,1280,720,20,100\n" for i in range(FRAMES)))
+            parse(path, log, True, vbo=True)
+            with self.assertRaises(ValueError):
+                parse(path, log, True)
+            with self.assertRaises(ValueError):
+                parse(path, log, False)
+            with self.assertRaises(ValueError):
+                parse(path, log.replace("batches=0", "batches=1"), True, vbo=True)
+            parse(path, log.replace("batches=0", "batches=1"), True)
+
 if __name__ == "__main__":
     unittest.main()
