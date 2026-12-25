@@ -1151,6 +1151,8 @@ bool canReserveWallVbo(std::size_t vertices,std::size_t usedBytes,std::size_t en
 class WallVboStorage {
  using Delete=void (APIENTRY *)(GLsizei,const GLuint*);
  Delete deleteBuffers_=nullptr;
+ using Bind=void (APIENTRY *)(GLenum,GLuint);
+ Bind bindBuffer_=nullptr;
  std::unordered_map<GLuint,std::size_t> allocations_;
  std::map<WallMeshKey,GLuint> resident_;
  std::size_t keyBytes_=0;
@@ -1173,7 +1175,7 @@ public:
  void releaseAll(){
   for(const auto& entry:allocations_)deleteBuffers_(1,&entry.first);
   allocations_.clear();resident_.clear();bytes_=keyBytes_=0;failed_=false;
-  deleteBuffers_=nullptr;
+  deleteBuffers_=nullptr;bindBuffer_=nullptr;
  }
  void beginLevel(std::uint32_t factory,std::uint32_t level){
   if(factory_==factory&&level_==level)return;
@@ -1206,8 +1208,8 @@ public:
   if(!count||count%4||count>static_cast<std::size_t>(std::numeric_limits<GLsizei>::max()))return false;
   const auto found=allocations_.find(name);
   if(found==allocations_.end()||found->second/sizeof(WallMeshVertex)!=count)return false;
-  using Bind=void (APIENTRY *)(GLenum,GLuint);
-  const auto bind=reinterpret_cast<Bind>(SDL_GL_GetProcAddress("glBindBuffer"));
+  if(!bindBuffer_)bindBuffer_=reinterpret_cast<Bind>(SDL_GL_GetProcAddress("glBindBuffer"));
+  const auto bind=bindBuffer_;
   if(!bind||glGetError()!=GL_NO_ERROR)return false;
   GLint previous=0;glGetIntegerv(0x8894,&previous);
   if(glGetError()!=GL_NO_ERROR)return false;
