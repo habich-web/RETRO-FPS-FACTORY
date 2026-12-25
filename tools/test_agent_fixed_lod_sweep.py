@@ -56,6 +56,8 @@ class VariantTests(unittest.TestCase):
             'detail': {'RETRO_FPS_DETAIL_LOD'},
             'vault': {'RETRO_FPS_VAULT_LOD'},
             'far': {'RETRO_FPS_ARCH_FAR_CULL'},
+            'vbo': {'RETRO_FPS_CACHED_WALL_ARRAYS','RETRO_FPS_WALL_VBO'},
+            'combined_vbo': {'RETRO_FPS_DETAIL_LOD','RETRO_FPS_VAULT_LOD','RETRO_FPS_ARCH_FAR_CULL','RETRO_FPS_CACHED_WALL_ARRAYS','RETRO_FPS_WALL_VBO'},
             'combined': {'RETRO_FPS_DETAIL_LOD','RETRO_FPS_VAULT_LOD','RETRO_FPS_ARCH_FAR_CULL','RETRO_FPS_CACHED_WALL_ARRAYS'},
         }
         source = {'PATH':'example','retro_fps_debug':'1','RETRO_FPS_CACHED_WALL_ARRAYS':'1'}
