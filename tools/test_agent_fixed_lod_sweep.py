@@ -65,5 +65,17 @@ class VariantTests(unittest.TestCase):
                 self.assertEqual(rotation_environment(source,variant,True), {'PATH':'example', **dict.fromkeys(flags,'1')})
         self.assertEqual(source['retro_fps_debug'],'1')
 
+class VboEvidenceTests(unittest.TestCase):
+    def test_verified_activity(self):
+        from fixed_lod_sweep import verify_vbo
+        good = "WALL_VBO_MEASURED: batches=20 hits=19 uploaded_bytes=0 buffers=2 fallbacks=0"
+        verify_vbo(good, True)
+        verify_vbo("", False)
+        for log in ("", good.replace("hits=19","hits=0"), good.replace("fallbacks=0","fallbacks=1"), good+"\n"+good):
+            with self.assertRaises(ValueError):
+                verify_vbo(log, True)
+        with self.assertRaises(ValueError):
+            verify_vbo(good, False)
+
 if __name__ == "__main__":
     unittest.main()
