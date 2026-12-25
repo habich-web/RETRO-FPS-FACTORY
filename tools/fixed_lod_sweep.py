@@ -15,10 +15,13 @@ FLAGS = ("RETRO_FPS_DETAIL_LOD", "RETRO_FPS_VAULT_LOD", "RETRO_FPS_ARCH_FAR_CULL
 VARIANTS = {'all': FLAGS, 'detail': FLAGS[:1], 'vault': FLAGS[1:2],
             'far': FLAGS[2:], 'combined': FLAGS + ('RETRO_FPS_CACHED_WALL_ARRAYS',),
             'vbo': ('RETRO_FPS_CACHED_WALL_ARRAYS','RETRO_FPS_WALL_VBO'),
+            'vbo_incremental': ('RETRO_FPS_CACHED_WALL_ARRAYS','RETRO_FPS_WALL_VBO'),
             'combined_vbo': FLAGS + ('RETRO_FPS_CACHED_WALL_ARRAYS','RETRO_FPS_WALL_VBO')}
 
 def rotation_environment(source, variant, enabled):
     env = {k:v for k,v in source.items() if not k.upper().startswith("RETRO_FPS_")}
+    if variant == 'vbo_incremental':
+        env['RETRO_FPS_CACHED_WALL_ARRAYS'] = '1'
     if enabled:
         env.update(dict.fromkeys(VARIANTS[variant], "1"))
     return env
@@ -99,11 +102,14 @@ def main():
                 raise ValueError("Executable changed during benchmark rotation")
             log = result.stderr.decode(errors="replace")
             vbo_evidence.append(verify_vbo(log, enabled and "RETRO_FPS_WALL_VBO" in selected))
-            runs.append(parse(path, log, enabled and "RETRO_FPS_CACHED_WALL_ARRAYS" in selected,
+            runs.append(parse(path, log, "RETRO_FPS_CACHED_WALL_ARRAYS" in env,
                               vbo=enabled and "RETRO_FPS_WALL_VBO" in selected))
     if identity() != before:
         raise ValueError("Executable changed during benchmark")
     summary = compare(runs)
+    if variant == "vbo_incremental" and runs[0][0][2] != runs[1][0][2]:
+        raise ValueError("Geometry changed during isolated VBO comparison")
+    summary["baseline_flags"] = ("RETRO_FPS_CACHED_WALL_ARRAYS",) if variant == "vbo_incremental" else ()
     summary["flags"] = selected
     summary["variant"] = variant
     summary["vbo_evidence_by_rotation"] = vbo_evidence
