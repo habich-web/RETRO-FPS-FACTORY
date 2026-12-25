@@ -49,6 +49,14 @@ class LodSweepTests(unittest.TestCase):
             compare(runs)
 
 class VariantTests(unittest.TestCase):
+    def test_isolated_vbo_flags(self):
+        from fixed_lod_sweep import rotation_environment
+        source = {'PATH':'example','RETRO_FPS_WALL_VBO':'1'}
+        off = rotation_environment(source,'vbo_incremental',False)
+        on = rotation_environment(source,'vbo_incremental',True)
+        self.assertEqual(off, {'PATH':'example','RETRO_FPS_CACHED_WALL_ARRAYS':'1'})
+        self.assertEqual(on, {**off,'RETRO_FPS_WALL_VBO':'1'})
+
     def test_exact_flags_and_clean_baseline(self):
         from fixed_lod_sweep import rotation_environment
         expected = {
