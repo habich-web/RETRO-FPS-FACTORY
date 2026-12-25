@@ -97,7 +97,8 @@ def main():
                 raise ValueError("Executable changed during benchmark rotation")
             log = result.stderr.decode(errors="replace")
             verify_vbo(log, enabled and "RETRO_FPS_WALL_VBO" in selected)
-            runs.append(parse(path, log, enabled and "RETRO_FPS_CACHED_WALL_ARRAYS" in selected))
+            runs.append(parse(path, log, enabled and "RETRO_FPS_CACHED_WALL_ARRAYS" in selected,
+                              vbo=enabled and "RETRO_FPS_WALL_VBO" in selected))
     if identity() != before:
         raise ValueError("Executable changed during benchmark")
     summary = compare(runs)
