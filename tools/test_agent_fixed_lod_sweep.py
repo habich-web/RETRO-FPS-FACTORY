@@ -56,6 +56,8 @@ class VariantTests(unittest.TestCase):
             'detail': {'RETRO_FPS_DETAIL_LOD'},
             'vault': {'RETRO_FPS_VAULT_LOD'},
             'far': {'RETRO_FPS_ARCH_FAR_CULL'},
+            'vbo': {'RETRO_FPS_CACHED_WALL_ARRAYS','RETRO_FPS_WALL_VBO'},
+            'combined_vbo': {'RETRO_FPS_DETAIL_LOD','RETRO_FPS_VAULT_LOD','RETRO_FPS_ARCH_FAR_CULL','RETRO_FPS_CACHED_WALL_ARRAYS','RETRO_FPS_WALL_VBO'},
             'combined': {'RETRO_FPS_DETAIL_LOD','RETRO_FPS_VAULT_LOD','RETRO_FPS_ARCH_FAR_CULL','RETRO_FPS_CACHED_WALL_ARRAYS'},
         }
         source = {'PATH':'example','retro_fps_debug':'1','RETRO_FPS_CACHED_WALL_ARRAYS':'1'}
@@ -64,6 +66,39 @@ class VariantTests(unittest.TestCase):
                 self.assertEqual(rotation_environment(source,variant,False), {'PATH':'example'})
                 self.assertEqual(rotation_environment(source,variant,True), {'PATH':'example', **dict.fromkeys(flags,'1')})
         self.assertEqual(source['retro_fps_debug'],'1')
+
+class VboEvidenceTests(unittest.TestCase):
+    def test_verified_activity(self):
+        from fixed_lod_sweep import verify_vbo
+        good = "WALL_VBO_MEASURED: batches=20 hits=19 uploaded_bytes=0 buffers=2 fallbacks=0"
+        self.assertEqual(verify_vbo(good, True), {"batches":20,"hits":19,"uploaded_bytes":0,"buffers":2,"fallbacks":0})
+        self.assertIsNone(verify_vbo("", False))
+        for log in ("", good.replace("hits=19","hits=0"), good.replace("fallbacks=0","fallbacks=1"), good+"\n"+good):
+            with self.assertRaises(ValueError):
+                verify_vbo(log, True)
+        with self.assertRaises(ValueError):
+            verify_vbo(good, False)
+
+class CacheRouteTests(unittest.TestCase):
+    def test_vbo_route_does_not_require_legacy_batches(self):
+        from fixed_cache_sweep import parse
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        log = ("FPS_BENCHMARK_DEVICE: test\n"
+               "FPS_BENCHMARK_CONTEXT: mode=fixed-regression seed=18484 size_known=1 swap_known=1 swap_interval=0 drawable=1280x720\n"
+               "CACHED_WALL_ARRAY_SWEEP: batches=0")
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "frames.csv"
+            path.write_text("frame,seed,width,height,frame_ms,architectural_primitives\n" +
+                            "".join(f"{i},18484,1280,720,20,100\n" for i in range(FRAMES)))
+            parse(path, log, True, vbo=True)
+            with self.assertRaises(ValueError):
+                parse(path, log, True)
+            with self.assertRaises(ValueError):
+                parse(path, log, False)
+            with self.assertRaises(ValueError):
+                parse(path, log.replace("batches=0", "batches=1"), True, vbo=True)
+            parse(path, log.replace("batches=0", "batches=1"), True)
 
 if __name__ == "__main__":
     unittest.main()
