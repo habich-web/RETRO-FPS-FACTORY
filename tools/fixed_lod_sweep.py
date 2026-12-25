@@ -72,6 +72,7 @@ def verify_vbo(log, enabled):
     batches, hits, uploaded, buffers, fallbacks = map(int, match.groups())
     if not batches or not hits or not buffers or fallbacks:
         raise ValueError("VBO inactive or fallback observed")
+    return dict(batches=batches, hits=hits, uploaded_bytes=uploaded, buffers=buffers, fallbacks=fallbacks)
 
 
 def main():
@@ -87,6 +88,7 @@ def main():
         return hashlib.sha256(exe.read_bytes()).hexdigest()
     before = identity()
     runs = []
+    vbo_evidence = []
     with TemporaryDirectory() as folder:
         for i, enabled in enumerate((False,True,True,False)):
             env = rotation_environment(os.environ, variant, enabled)
@@ -96,7 +98,7 @@ def main():
             if identity() != before:
                 raise ValueError("Executable changed during benchmark rotation")
             log = result.stderr.decode(errors="replace")
-            verify_vbo(log, enabled and "RETRO_FPS_WALL_VBO" in selected)
+            vbo_evidence.append(verify_vbo(log, enabled and "RETRO_FPS_WALL_VBO" in selected))
             runs.append(parse(path, log, enabled and "RETRO_FPS_CACHED_WALL_ARRAYS" in selected,
                               vbo=enabled and "RETRO_FPS_WALL_VBO" in selected))
     if identity() != before:
@@ -104,6 +106,7 @@ def main():
     summary = compare(runs)
     summary["flags"] = selected
     summary["variant"] = variant
+    summary["vbo_evidence_by_rotation"] = vbo_evidence
     summary["executable_sha256"] = before
     report.write_text(json.dumps(summary,indent=2)+"\n",encoding="utf-8")
     print(json.dumps(summary,indent=2))
