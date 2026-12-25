@@ -4,6 +4,7 @@ import hashlib
 import json
 import math
 import os
+import re
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -12,7 +13,9 @@ from fixed_cache_sweep import ROOT, GAME, FRAMES, parse
 FLAGS = ("RETRO_FPS_DETAIL_LOD", "RETRO_FPS_VAULT_LOD", "RETRO_FPS_ARCH_FAR_CULL")
 
 VARIANTS = {'all': FLAGS, 'detail': FLAGS[:1], 'vault': FLAGS[1:2],
-            'far': FLAGS[2:], 'combined': FLAGS + ('RETRO_FPS_CACHED_WALL_ARRAYS',)}
+            'far': FLAGS[2:], 'combined': FLAGS + ('RETRO_FPS_CACHED_WALL_ARRAYS',),
+            'vbo': ('RETRO_FPS_CACHED_WALL_ARRAYS','RETRO_FPS_WALL_VBO'),
+            'combined_vbo': FLAGS + ('RETRO_FPS_CACHED_WALL_ARRAYS','RETRO_FPS_WALL_VBO')}
 
 def rotation_environment(source, variant, enabled):
     env = {k:v for k,v in source.items() if not k.upper().startswith("RETRO_FPS_")}
@@ -55,9 +58,25 @@ def compare(runs):
                 lod_ms_per_frame=on/(2*FRAMES), frame_time_change_percent=change,
                 architecture_primitives_per_rotation=counts, device=runs[0][0][0], context=runs[0][0][1])
 
+def verify_vbo(log, enabled):
+    lines = [line for line in log.splitlines() if line.startswith("WALL_VBO_MEASURED:")]
+    if not enabled:
+        if lines:
+            raise ValueError("Unexpected VBO activity")
+        return
+    if len(lines) != 1:
+        raise ValueError("Missing or duplicate VBO evidence")
+    match = re.fullmatch(r"WALL_VBO_MEASURED: batches=(\d+) hits=(\d+) uploaded_bytes=(\d+) buffers=(\d+) fallbacks=(\d+)", lines[0])
+    if not match:
+        raise ValueError("Invalid VBO evidence")
+    batches, hits, uploaded, buffers, fallbacks = map(int, match.groups())
+    if not batches or not hits or not buffers or fallbacks:
+        raise ValueError("VBO inactive or fallback observed")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--variant', choices=('all','detail','vault','far','combined'), default='all')
+    parser.add_argument('--variant', choices=tuple(VARIANTS), default='all')
     variant = parser.parse_args().variant
     selected = VARIANTS[variant]
     report = ROOT / 'reports' / ('fixed_lod_sweep.json' if variant == 'all' else f'fixed_lod_{variant}.json')
@@ -76,7 +95,9 @@ def main():
                                     cwd=GAME,env=env,check=True,timeout=300,capture_output=True)
             if identity() != before:
                 raise ValueError("Executable changed during benchmark rotation")
-            runs.append(parse(path,result.stderr.decode(errors="replace"),enabled and variant == "combined"))
+            log = result.stderr.decode(errors="replace")
+            verify_vbo(log, enabled and "RETRO_FPS_WALL_VBO" in selected)
+            runs.append(parse(path, log, enabled and "RETRO_FPS_CACHED_WALL_ARRAYS" in selected))
     if identity() != before:
         raise ValueError("Executable changed during benchmark")
     summary = compare(runs)
