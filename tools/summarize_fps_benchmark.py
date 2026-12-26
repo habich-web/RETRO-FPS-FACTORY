@@ -39,6 +39,10 @@ def summarize(path):
         seconds,count=values['elapsed_s'],values['frames']
         if seconds<=0 or count<=0 or not count.is_integer() or values['average_fps']<=0:
             raise ValueError('invalid sample duration, frame count, or FPS')
+        # The producer computes FPS from the same frame count and duration;
+        # the C++ stream rounds both decimals to six significant digits.
+        if not math.isclose(values['average_fps'], count/seconds, rel_tol=2e-5):
+            raise ValueError('sample FPS does not match frame count and duration')
         if values['average_render_submit_ms']<0 or values['average_swap_wait_ms']<0:
             raise ValueError('negative renderer timing')
         if has_extended:
