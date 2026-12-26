@@ -26,7 +26,7 @@ namespace sector { struct V {double x,y;}; }
 enum {GL_NO_ERROR,GL_CLIENT_VERTEX_ARRAY_BIT,GL_VERTEX_ARRAY,GL_COLOR_ARRAY,
  GL_TEXTURE_COORD_ARRAY,GL_DOUBLE,GL_FLOAT,GL_QUADS};
 unsigned binding=17,generated=0,deleted=0,draws=0,error=0,depth=0;
-bool missing=false,failUpload=false;
+bool missing=false,failUpload=false,failDraw=false;
 void gen(int,unsigned* out){*out=++generated;}
 void del(int,const unsigned*){++deleted;}
 void bindBuffer(unsigned,unsigned n){binding=n;}
@@ -48,7 +48,7 @@ void glEnableClientState(unsigned){}
 void glVertexPointer(int,unsigned,int,const void*){}
 void glTexCoordPointer(int,unsigned,int,const void*){}
 void glColorPointer(int,unsigned,int,const void*){}
-void glDrawArrays(unsigned,int,int count){assert(count==4&&binding==generated&&depth==1);++draws;}
+void glDrawArrays(unsigned,int,int count){assert(count==4&&binding==generated&&depth==1);++draws;if(failDraw)error=1;}
 void glColor3f(float,float,float){}
 void glTexCoord2d(double,double){}
 bool referenceDraw=false,probe=false,owner=false;
@@ -99,6 +99,38 @@ int main(){
   assert(wallBuffers.count()==0&&generated==deleted&&binding==17&&!depth);
   wallBuffers.releaseAll();
   assert(generated==deleted);
+ }
+ // Inject transient upload/draw failures while regenerating and retrying.
+ // A failed draw must not count as a successful architectural submission.
+ for(unsigned level=132;level<164;++level){
+  wallBuffers.beginLevel(level,2);
+  const auto submissionsBefore=frameRenderCounters.submissions;
+  const auto primitivesBefore=frameRenderCounters.architecturalPrimitives;
+  const auto fallbacksBefore=wallBuffers.fallbacks;
+  const auto generatedBefore=generated;
+  const bool uploadFailure=(level%2==0);
+  failUpload=uploadFailure;failDraw=!uploadFailure;
+  assert(!trySubmitWallVbo(key,mesh));
+  failUpload=failDraw=false;
+  assert(generated==generatedBefore+1);
+  assert(wallBuffers.count()==(uploadFailure?0u:1u));
+  assert(generated-deleted==wallBuffers.count());
+  assert(binding==17&&!depth);
+  assert(frameRenderCounters.submissions==submissionsBefore);
+  assert(frameRenderCounters.architecturalPrimitives==primitivesBefore);
+  const auto drawsAfterFailure=draws;
+  // No repeated allocations or draws while this level is marked failed.
+  assert(!trySubmitWallVbo(key,mesh));
+  assert(generated==generatedBefore+1&&draws==drawsAfterFailure);
+  assert(wallBuffers.fallbacks==fallbacksBefore+2);
+  // Release while the simulated GL context is current, then retry same key.
+  wallBuffers.releaseAll();
+  assert(generated==deleted&&wallBuffers.count()==0&&binding==17&&!depth);
+  assert(trySubmitWallVbo(key,mesh));
+  assert(wallBuffers.count()==1&&frameRenderCounters.submissions==submissionsBefore+1);
+  assert(frameRenderCounters.architecturalPrimitives==primitivesBefore+1);
+  wallBuffers.releaseAll();
+  assert(wallBuffers.count()==0&&generated==deleted&&binding==17&&!depth);
  }
 }
 """
