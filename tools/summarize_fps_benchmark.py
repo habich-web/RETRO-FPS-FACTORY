@@ -1,6 +1,7 @@
 """Summarize real-game FPS samples using only fields the benchmark records."""
 import argparse, csv, json, math
 from pathlib import Path
+from itertools import islice
 from statistics import median
 
 REQUIRED={'elapsed_s','frames','average_fps','average_render_submit_ms','average_swap_wait_ms'}
@@ -11,8 +12,12 @@ EXTENDED={'average_frame_ms','max_frame_ms','frames_over_33ms','frames_over_50ms
 def summarize(path):
     with Path(path).open(newline='',encoding='utf-8-sig') as stream:
         reader=csv.DictReader(stream)
-        fields=set(reader.fieldnames or ())
-        rows=list(reader)
+        header=reader.fieldnames or []
+        fields=set(header)
+        if len(fields)!=len(header) or any(not name.strip() for name in header):
+            raise ValueError('duplicate or empty benchmark column')
+        rows=list(islice(reader,10001))
+        if len(rows)>10000: raise ValueError('too many benchmark windows')
     if len(rows)<5 or not REQUIRED.issubset(fields):
         raise ValueError('need at least five complete five-second samples')
     has_extended=EXTENDED.issubset(fields)
@@ -25,6 +30,8 @@ def summarize(path):
     extended_max={key:0.0 for key in ('max_frame_ms','max_render_submit_ms',
       'max_gl_submissions','max_architectural_primitives')}
     for row in rows:
+        if None in row or None in row.values():
+            raise ValueError('benchmark row width differs from header')
         keys=REQUIRED| (EXTENDED if has_extended else set())
         values={key:float(row[key]) for key in keys}
         if not all(math.isfinite(v) for v in values.values()):
@@ -46,9 +53,12 @@ def summarize(path):
                 raise ValueError('invalid average or maximum frame time')
             if values['max_render_submit_ms']<values['average_render_submit_ms']:
                 raise ValueError('maximum render-submit time is below its average')
-            for key in ('max_gl_submissions','max_architectural_primitives'):
+            for key,average in (('max_gl_submissions','average_gl_submissions'),
+                                ('max_architectural_primitives','average_architectural_primitives')):
                 if not values[key].is_integer():
                     raise ValueError('maximum renderer counts must be integers')
+                if values[key]<values[average]:
+                    raise ValueError('maximum renderer count is below its average')
         n=int(count); elapsed+=seconds; frames+=n; sample_fps.append(values['average_fps'])
         submit_total+=values['average_render_submit_ms']*n
         swap_total+=values['average_swap_wait_ms']*n
@@ -56,6 +66,8 @@ def summarize(path):
             for key in slow_counts: slow_counts[key]+=int(values[key])
             for key in extended_totals: extended_totals[key]+=values[key]*n
             for key in extended_max: extended_max[key]=max(extended_max[key],values[key])
+    if not all(math.isfinite(v) for v in (elapsed,submit_total,swap_total,*extended_totals.values())):
+        raise ValueError('nonfinite benchmark aggregate')
     if elapsed<24 or frames<50:
         raise ValueError('benchmark shorter than 24 seconds or fewer than 50 frames')
     ordered=sorted(sample_fps); p10=ordered[max(0,math.ceil(len(ordered)*.10)-1)]
@@ -85,7 +97,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('csv_path',type=Path); parser.add_argument('--json-output',type=Path)
     args=parser.parse_args(); result=summarize(args.csv_path)
-    rendered=json.dumps(result,indent=2)+'\n'
+    rendered=json.dumps(result,indent=2,allow_nan=False)+'\n'
     output=args.json_output or args.csv_path.with_name('fps_summary.json')
     output.write_text(rendered,encoding='utf-8'); print(rendered,end='')
 

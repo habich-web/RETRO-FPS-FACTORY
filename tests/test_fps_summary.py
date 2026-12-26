@@ -91,4 +91,37 @@ class FpsSummaryTests(unittest.TestCase):
   tmp,path=self.write_csv(self.rows()[:4])
   with tmp:
    with self.assertRaises(ValueError): summarize(path)
+ def test_rejects_duplicate_or_blank_headers_and_ragged_rows(self):
+  for mutation in ('duplicate','blank','extra','missing'):
+   tmp,path=self.write_csv(self.rows())
+   with tmp, self.subTest(mutation=mutation):
+    lines=path.read_text().splitlines()
+    if mutation=='duplicate':
+     lines[0]+=',frames'
+     lines[1:]=[row+',300' for row in lines[1:]]
+    elif mutation=='blank':
+     lines[0]+=','
+     lines[1:]=[row+',0' for row in lines[1:]]
+    elif mutation=='extra':
+     lines[1]+=',99'
+    else:
+     lines[1]=lines[1].rsplit(',',1)[0]
+    path.write_text('\n'.join(lines)+'\n')
+    with self.assertRaises(ValueError): summarize(path)
+ def test_rejects_renderer_maxima_below_averages(self):
+  for key in ('max_gl_submissions','max_architectural_primitives'):
+   rows=self.rows(); rows[0][key]=1
+   tmp,path=self.write_csv(rows)
+   with tmp,self.subTest(key=key):
+    with self.assertRaisesRegex(ValueError,'maximum renderer count'): summarize(path)
+ def test_rejects_nonfinite_derived_aggregates(self):
+  for change in (dict(elapsed_s=1e308),dict(average_render_submit_ms=1e308,max_render_submit_ms=1e308)):
+   rows=[dict(row,**change) for row in self.rows()]
+   tmp,path=self.write_csv(rows)
+   with tmp,self.subTest(change=change):
+    with self.assertRaises(ValueError): summarize(path)
+ def test_rejects_excessive_windows(self):
+  tmp,path=self.write_csv([self.rows()[0]]*10001)
+  with tmp:
+   with self.assertRaisesRegex(ValueError,'too many benchmark windows'): summarize(path)
 if __name__=='__main__': unittest.main()
