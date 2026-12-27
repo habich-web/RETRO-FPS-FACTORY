@@ -39,6 +39,8 @@ set "RETRO_FPS_BENCHMARK=1"
 pushd "dist\RetroFPS"
 echo [1/2] Baseline: cached wall arrays disabled, fixed seed 18484, 30 seconds.
 set "RETRO_FPS_CACHED_WALL_ARRAYS="
+if exist "retro_fps_sector_fps.csv" del /q "retro_fps_sector_fps.csv"
+if exist "retro_fps_sector_fps.csv" (popd & echo ERROR: Cannot remove previous raw benchmark CSV. & exit /b 1)
 "%EXE%" --seed 18484 --benchmark-seconds 30 > "%CD%\..\..\reports\fps_cache_baseline.log" 2>&1
 if errorlevel 1 (popd & echo ERROR: Baseline benchmark failed. & exit /b 1)
 if not exist "retro_fps_sector_fps.csv" (popd & echo ERROR: Baseline CSV missing. & exit /b 1)
@@ -46,6 +48,8 @@ copy /Y "retro_fps_sector_fps.csv" "..\..\reports\fps_cache_baseline.csv" >nul
 if errorlevel 1 (popd & echo ERROR: Could not save baseline CSV. & exit /b 1)
 echo [2/2] Candidate: cached wall arrays enabled, same seed and duration.
 set "RETRO_FPS_CACHED_WALL_ARRAYS=1"
+if exist "retro_fps_sector_fps.csv" del /q "retro_fps_sector_fps.csv"
+if exist "retro_fps_sector_fps.csv" (popd & echo ERROR: Cannot remove previous raw benchmark CSV. & exit /b 1)
 "%EXE%" --seed 18484 --benchmark-seconds 30 > "%CD%\..\..\reports\fps_cache_enabled.log" 2>&1
 if errorlevel 1 (popd & echo ERROR: Cached benchmark failed. & exit /b 1)
 if not exist "retro_fps_sector_fps.csv" (popd & echo ERROR: Cached CSV missing. & exit /b 1)
