@@ -25,3 +25,16 @@ class WallCacheTimingTests(unittest.TestCase):
     def test_fractional_frames_are_not_truncated(self):
         with self.assertRaisesRegex(ValueError, "fractional frame count"):
             self.sample(100.5)
+
+    def test_launcher_removes_raw_csv_before_both_captures(self):
+        launcher = Path(__file__).parent / "commands" / "COMPARE_FPS_WALL_CACHE.bat"
+        lines = launcher.read_text(encoding="utf-8").splitlines()
+        captures = [i for i, line in enumerate(lines)
+                    if '--seed 18484 --benchmark-seconds 30' in line]
+        self.assertEqual(len(captures), 2)
+        for i in captures:
+            self.assertEqual(lines[i-2],
+                             'if exist "retro_fps_sector_fps.csv" del /q "retro_fps_sector_fps.csv"')
+            self.assertIn('if exist "retro_fps_sector_fps.csv" (popd & echo ERROR:', lines[i-1])
+            self.assertIn('exit /b 1)', lines[i-1])
+            self.assertIn('if not exist "retro_fps_sector_fps.csv"', lines[i+2])
