@@ -3,6 +3,7 @@ import argparse
 import csv
 import json
 import math
+import re
 from pathlib import Path
 
 REQUIRED = {
@@ -74,6 +75,47 @@ def read_context(path, expected_cache):
     return found
 
 
+def read_frame_distribution(path, expected_frames):
+    """Use only the game's end-of-run per-frame summary, not CSV windows."""
+    prefix = "FPS_FRAME_DISTRIBUTION:"
+    rows = [line[len(prefix):].strip()
+            for line in Path(path).read_text(encoding="utf-8-sig").splitlines()
+            if line.startswith(prefix)]
+    if not rows:
+        return {"status": "NOT_VERIFIED", "reason": "missing producer summary"}
+    if len(rows) != 1:
+        raise ValueError(f"{path}: duplicate frame distribution")
+    if rows[0] == "unavailable (invalid, empty or over capacity)":
+        return {"status": "NOT_VERIFIED", "reason": "producer reported unavailable"}
+    pattern = (r"frames=([1-9][0-9]*) median_ms=([0-9]+\.[0-9]{6}) "
+               r"p95_ms=([0-9]+\.[0-9]{6}) one_percent_low_fps="
+               r"(unavailable|[0-9]+\.[0-9]{6})(?: slowest_frames=([1-9][0-9]*))?")
+    match = re.fullmatch(pattern, rows[0])
+    if not match:
+        raise ValueError(f"{path}: malformed frame distribution")
+    frames, median_ms, p95_ms, low, tail = match.groups()
+    frames = int(frames)
+    if frames != expected_frames or frames > 131072:
+        raise ValueError(f"{path}: distribution frame count differs or exceeds capacity")
+    median_ms, p95_ms = float(median_ms), float(p95_ms)
+    if not (math.isfinite(median_ms) and math.isfinite(p95_ms)
+            and 0 < median_ms <= p95_ms):
+        raise ValueError(f"{path}: invalid frame distribution timing")
+    if frames < 100:
+        if low != "unavailable" or tail is not None:
+            raise ValueError(f"{path}: invalid 1% low sample count")
+        low_fps = None
+    else:
+        if low == "unavailable" or tail is None or int(tail) != (frames + 99) // 100:
+            raise ValueError(f"{path}: invalid 1% low sample count")
+        low_fps = float(low)
+        if not math.isfinite(low_fps) or low_fps <= 0:
+            raise ValueError(f"{path}: invalid 1% low timing")
+    return {"status": "REPORTED", "source": "producer frame distribution",
+            "frames": frames, "median_ms": median_ms, "p95_ms": p95_ms,
+            "one_percent_low_fps": low_fps}
+
+
 def compare(baseline_csv, cached_csv, baseline_log, cached_log):
     baseline_context = read_context(baseline_log, "disabled")
     cached_context = read_context(cached_log, "enabled")
@@ -82,9 +124,20 @@ def compare(baseline_csv, cached_csv, baseline_log, cached_log):
             raise ValueError(f"runs are not comparable: {key} differs")
     baseline = read_csv(baseline_csv)
     cached = read_csv(cached_csv)
+    baseline["frame_distribution"] = read_frame_distribution(baseline_log, baseline["frames"])
+    cached["frame_distribution"] = read_frame_distribution(cached_log, cached["frames"])
     def pct(before, after):
         return round((after / before - 1.0) * 100.0, 2) if before else None
+    distribution_change = {}
+    for stat in ("median_ms", "p95_ms", "one_percent_low_fps"):
+        before = baseline["frame_distribution"].get(stat)
+        after = cached["frame_distribution"].get(stat)
+        change = pct(before, after) if before is not None and after is not None else None
+        if change is not None and not math.isfinite(change):
+            raise ValueError(f"non-finite frame distribution change: {stat}")
+        distribution_change[stat] = change
     return {
+        "frame_distribution_change_percent": distribution_change,
         "comparison": "matching device and starting context; identical gameplay workload is not verified",
         "wall_cache": {"baseline": "disabled", "candidate": "enabled"},
         "baseline": baseline,

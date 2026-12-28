@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from compare_fps_wall_cache import compare, read_context
+from compare_fps_wall_cache import compare, read_context, read_frame_distribution
 
 
 class WallCacheComparisonTests(unittest.TestCase):
@@ -45,6 +45,29 @@ class WallCacheComparisonTests(unittest.TestCase):
             self.assertEqual(result["cached"]["weighted_average_fps"], 25)
             self.assertEqual(result["change_percent"]["weighted_average_fps"], 25.0)
             self.assertEqual(result["change_percent"]["average_render_submit_ms"], -25.0)
+            self.assertEqual(result["baseline"]["frame_distribution"]["status"], "NOT_VERIFIED")
+            self.assertIsNone(result["frame_distribution_change_percent"]["p95_ms"])
+
+    def test_compare_uses_producer_frame_distribution_not_window_percentiles(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            baseline, cached = root / "baseline.csv", root / "cached.csv"
+            baseline_log, cached_log = root / "baseline.log", root / "cached.log"
+            self.write_csv(baseline, 20, 40)
+            self.write_csv(cached, 25, 30)
+            self.write_log(baseline_log, "disabled")
+            self.write_log(cached_log, "enabled")
+            with baseline_log.open("a", encoding="utf-8") as f:
+                f.write("FPS_FRAME_DISTRIBUTION: frames=600 median_ms=48.000000 "
+                        "p95_ms=60.000000 one_percent_low_fps=10.000000 slowest_frames=6\n")
+            with cached_log.open("a", encoding="utf-8") as f:
+                f.write("FPS_FRAME_DISTRIBUTION: frames=750 median_ms=38.000000 "
+                        "p95_ms=45.000000 one_percent_low_fps=15.000000 slowest_frames=8\n")
+            result = compare(baseline, cached, baseline_log, cached_log)
+            self.assertEqual(result["baseline"]["frame_distribution"]["p95_ms"], 60)
+            self.assertEqual(result["cached"]["frame_distribution"]["frames"], 750)
+            self.assertEqual(result["frame_distribution_change_percent"]["p95_ms"], -25)
+            self.assertEqual(result["frame_distribution_change_percent"]["one_percent_low_fps"], 50)
 
     def test_rejects_mismatched_device_context(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -112,6 +135,39 @@ class WallCacheContextTests(unittest.TestCase):
             lines[index] = lines[index].split(":")[0] + ": "
             with self.subTest(index=index), self.assertRaisesRegex(ValueError, "empty"):
                 self.read(lines)
+
+
+class FrameDistributionTests(unittest.TestCase):
+    def read(self, lines, count):
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "game.log"
+            f.write_text("\n".join(lines), encoding="utf-8")
+            return read_frame_distribution(f, count)
+
+    def test_unavailable_missing_and_short_capture(self):
+        self.assertEqual(self.read([], 50)["status"], "NOT_VERIFIED")
+        self.assertEqual(self.read(["FPS_FRAME_DISTRIBUTION: unavailable (invalid, empty or over capacity)"], 50)["status"],
+                         "NOT_VERIFIED")
+        result = self.read(["FPS_FRAME_DISTRIBUTION: frames=50 median_ms=24.000000 "
+                            "p95_ms=40.000000 one_percent_low_fps=unavailable"], 50)
+        self.assertEqual(result["status"], "REPORTED")
+        self.assertIsNone(result["one_percent_low_fps"])
+
+    def test_rejects_duplicate_partial_malformed_or_inconsistent_summary(self):
+        valid = ("FPS_FRAME_DISTRIBUTION: frames=101 median_ms=20.000000 "
+                 "p95_ms=30.000000 one_percent_low_fps=10.000000 slowest_frames=2")
+        self.assertEqual(self.read([valid], 101)["frames"], 101)
+        for lines, count in [
+            ([valid, valid], 101), ([valid], 100),
+            ([valid.replace("slowest_frames=2", "slowest_frames=1")], 101),
+            ([valid.replace("p95_ms=30.000000", "p95_ms=19.000000")], 101),
+            ([valid.replace("median_ms=20.000000", "median_ms=nan")], 101),
+            ([valid.replace("one_percent_low_fps=10.000000", "one_percent_low_fps=0.000000")], 101),
+            ([valid.replace(" slowest_frames=2", "")], 101),
+            ([valid.replace("frames=101", "frames=0")], 0),
+        ]:
+            with self.subTest(lines=lines, count=count), self.assertRaises(ValueError):
+                self.read(lines, count)
 
 
 if __name__ == "__main__":
