@@ -56,7 +56,18 @@ def compare(runs):
         raise ValueError("Invalid timing change")
     rotations = [dict(setting=setting, **rotation_metrics(times))
                  for setting, (_, times) in zip(("off", "on", "on", "off"), runs)]
+    # Adjacent A/B pairs have opposite ordering; disagreement warns against
+    # treating the pooled average as a reproducible improvement. Advisory only.
+    pair_changes = [100 * (totals[1] / totals[0] - 1),
+                    100 * (totals[2] / totals[3] - 1)]
+    if not all(math.isfinite(value) for value in pair_changes):
+        raise ValueError("Invalid paired timing change")
+    pair_agreement = ("faster" if all(value < 0 for value in pair_changes) else
+                      "slower" if all(value > 0 for value in pair_changes) else
+                      "mixed_or_tied")
     return dict(mode="fixed camera, rendering only", flags=FLAGS, order=["off","on","on","off"],
+                adjacent_pair_change_percent=pair_changes,
+                adjacent_pair_direction=pair_agreement,
                 frames_per_run=FRAMES, rotation_metrics=rotations, baseline_ms_per_frame=off/(2*FRAMES),
                 lod_ms_per_frame=on/(2*FRAMES), frame_time_change_percent=change,
                 architecture_primitives_per_rotation=counts, device=runs[0][0][0], context=runs[0][0][1])
