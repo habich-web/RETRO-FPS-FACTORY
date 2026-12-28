@@ -61,10 +61,15 @@ def read_context(path, expected_cache):
     for line in text.splitlines():
         for prefix in required:
             if line.startswith(prefix):
+                if prefix in found:
+                    raise ValueError(f"{path}: duplicate benchmark evidence: {prefix}")
+                value = line[len(prefix):].strip()
+                if not value:
+                    raise ValueError(f"{path}: empty benchmark evidence: {prefix}")
                 found[prefix] = line.strip()
     if set(found) != set(required):
         raise ValueError(f"{path}: missing device, context, or cache-mode evidence")
-    if not found["FPS_BENCHMARK_WALL_CACHE:"].endswith(expected_cache):
+    if found["FPS_BENCHMARK_WALL_CACHE:"].split(":", 1)[1].strip() != expected_cache:
         raise ValueError(f"{path}: wrong wall-cache mode")
     return found
 
