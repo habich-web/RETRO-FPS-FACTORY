@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from compare_fps_wall_cache import compare
+from compare_fps_wall_cache import compare, read_context
 
 
 class WallCacheComparisonTests(unittest.TestCase):
@@ -77,6 +77,41 @@ class WallCacheComparisonTests(unittest.TestCase):
             self.write_log(cached_log, "disabled")
             with self.assertRaisesRegex(ValueError, "wrong wall-cache mode"):
                 compare(baseline, cached, baseline_log, cached_log)
+
+
+class WallCacheContextTests(unittest.TestCase):
+    def read(self, lines, mode="enabled"):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "benchmark.log"
+            path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            return read_context(path, mode)
+
+    def valid(self, mode="enabled"):
+        return ["FPS_BENCHMARK_DEVICE: renderer=example",
+                "FPS_BENCHMARK_CONTEXT: mode=interactive seed=18484",
+                "FPS_BENCHMARK_WALL_CACHE: " + mode]
+
+    def test_exact_enabled_and_disabled_markers(self):
+        for mode in ("enabled", "disabled"):
+            self.assertEqual(self.read(self.valid(mode), mode)["FPS_BENCHMARK_WALL_CACHE:"],
+                             "FPS_BENCHMARK_WALL_CACHE: " + mode)
+
+    def test_duplicate_identity_markers_rejected_even_if_identical(self):
+        for index in range(3):
+            with self.subTest(index=index), self.assertRaisesRegex(ValueError, "duplicate"):
+                self.read(self.valid() + [self.valid()[index]])
+
+    def test_mixed_or_suffix_matched_cache_modes_rejected(self):
+        for value in ("not-enabled", "disabled enabled", "enabled disabled"):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "wrong wall-cache mode"):
+                self.read(self.valid()[:2] + ["FPS_BENCHMARK_WALL_CACHE: " + value])
+
+    def test_empty_identity_markers_rejected(self):
+        for index in (0, 1):
+            lines = self.valid()
+            lines[index] = lines[index].split(":")[0] + ": "
+            with self.subTest(index=index), self.assertRaisesRegex(ValueError, "empty"):
+                self.read(lines)
 
 
 if __name__ == "__main__":
